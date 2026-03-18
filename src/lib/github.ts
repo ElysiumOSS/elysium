@@ -34,7 +34,7 @@ function toTitleCase(slug: string): string {
     .join(" ");
 }
 
-export async function getElysiumRepos(): Promise<Omit<Project, "imageUrl" | "logo">[]> {
+export async function getElysiumRepos(): Promise<Omit<Project, "imageUrl">[]> {
   try {
     const response = await fetch(
       "https://api.github.com/orgs/ElysiumOSS/repos?per_page=100&type=public&sort=updated",

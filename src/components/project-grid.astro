@@ -21,9 +21,6 @@ const projectsData = await getElysiumRepos();
 
 const projects = await Promise.all(
   projectsData.map(async (project) => {
-    if (project.link === "#") {
-      return { ...project, imageUrl: "https://placehold.co/1200x630" };
-    }
     try {
       const response = await fetch(
         `${Astro.url.origin}/api/fetch-og-image?url=${encodeURIComponent(project.link)}`
