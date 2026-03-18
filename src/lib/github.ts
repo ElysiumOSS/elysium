@@ -35,26 +35,34 @@ function toTitleCase(slug: string): string {
 }
 
 export async function getElysiumRepos(): Promise<Omit<Project, "imageUrl" | "logo">[]> {
-  const response = await fetch(
-    "https://api.github.com/orgs/ElysiumOSS/repos?per_page=100&type=public&sort=updated",
-    { headers: { Accept: "application/vnd.github+json" } }
-  );
+  try {
+    const response = await fetch(
+      "https://api.github.com/orgs/ElysiumOSS/repos?per_page=100&type=public&sort=updated",
+      { headers: { Accept: "application/vnd.github+json" } }
+    );
 
-  if (!response.ok) {
-    console.error(`GitHub API error: ${response.status} ${response.statusText}`);
-    return [];
+    if (!response.ok) {
+      throw new Error(`GitHub API error: ${response.status} ${response.statusText}`);
+    }
+
+    const data: unknown = await response.json();
+    if (!Array.isArray(data)) {
+      console.error("GitHub API returned unexpected shape");
+      return [];
+    }
+    const repos = data as GitHubRepo[];
+
+    return repos
+      .filter((repo) => !EXCLUDED_REPOS.has(repo.name))
+      .map((repo) => ({
+        id: repo.name,
+        title: toTitleCase(repo.name),
+        description: repo.description ?? "",
+        tags: repo.topics?.length ? repo.topics : (repo.language ? [repo.language] : []),
+        link: repo.html_url,
+        year: new Date(repo.created_at).getFullYear().toString(),
+      }));
+  } catch (error) {
+    throw new Error(`Failed to fetch ElysiumOSS repos: ${error instanceof Error ? error.message : String(error)}`);
   }
-
-  const repos: GitHubRepo[] = await response.json();
-
-  return repos
-    .filter((repo) => !EXCLUDED_REPOS.has(repo.name))
-    .map((repo) => ({
-      id: repo.name,
-      title: toTitleCase(repo.name),
-      description: repo.description ?? "",
-      tags: (repo.topics?.length ?? 0) > 0 ? repo.topics! : (repo.language ? [repo.language] : []),
-      link: repo.html_url,
-      year: new Date(repo.created_at).getFullYear().toString(),
-    }));
 }
