@@ -47,8 +47,7 @@ export async function getElysiumRepos(): Promise<Omit<Project, "imageUrl" | "log
 
     const data: unknown = await response.json();
     if (!Array.isArray(data)) {
-      console.error("GitHub API returned unexpected shape");
-      return [];
+      throw new Error("GitHub API returned unexpected response shape");
     }
     const repos = data as GitHubRepo[];
 
