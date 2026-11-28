@@ -18,9 +18,9 @@ export default defineConfig({
 	integrations: [
 		sitemap(),
 		icon({
-			iconDir: "src/icons",
+			// Embed only the icons the site uses; "*" put all 7,638 mdi icons in the server bundle.
 			include: {
-				mdi: ["*"], // Include all Material Design Icons
+				mdi: ["github", "earth", "coffee", "coffee-outline"],
 			},
 		}),
 		sentry({
