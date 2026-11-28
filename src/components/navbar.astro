@@ -269,7 +269,6 @@
     const navbar = document.getElementById("main-navbar");
     if (!navbar) return;
 
-    let lastScroll = 0;
     const scrollThreshold = 100;
 
     function handleScroll() {
@@ -280,8 +279,6 @@
       } else {
         navbar && navbar.classList.remove("scrolled");
       }
-
-      lastScroll = currentScroll;
     }
 
     let ticking = false;
