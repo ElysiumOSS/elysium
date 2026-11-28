@@ -54,6 +54,23 @@ describe("seoProps", () => {
 		expect(names).not.toContain("robots");
 		expect(names).toContain("viewport");
 	});
+
+	test("marks a noindex page noindex and gives it no canonical link or og:url", () => {
+		const props = seoProps({ ...page, pathname: "/404", noindex: true });
+		expect(props.noindex).toBe(true);
+		// astro-seo writes no canonical link only for null; undefined falls back to the request URL.
+		expect(props.canonical).toBeNull();
+		// astro-seo's og:url falls back to the request URL when unset, so a noindex page gets no Open Graph tags.
+		expect(props.openGraph).toBeUndefined();
+		expect(JSON.stringify(props)).not.toContain("/404");
+	});
+
+	test("keeps the title, description and Twitter card of a noindex page", () => {
+		const props = seoProps({ ...page, pathname: "/404", noindex: true });
+		expect(props.title).toBe(page.title);
+		expect(props.description).toBe(page.description);
+		expect(props.twitter?.image).toBe("https://elysium.tools/assets/images/og.jpg");
+	});
 });
 
 describe("ORGANIZATION_LOGO_PATH", () => {

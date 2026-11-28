@@ -72,6 +72,11 @@ export interface PageSeo {
 	/** A path on the site; defaults to the shared social card. */
 	image?: string;
 	ogType?: string;
+	/**
+	 * Keeps the page out of search results, as the 404 page must be: robots "noindex", and no
+	 * canonical link or og:url, which would name the page's own URL as one worth indexing.
+	 */
+	noindex?: boolean;
 }
 
 /** The props for astro-seo's <SEO> component on one page. */
@@ -82,6 +87,7 @@ export function seoProps({
 	site,
 	image = "/assets/images/og.jpg",
 	ogType = "website",
+	noindex = false,
 }: PageSeo): SEOProps {
 	const url = canonicalUrl(pathname, site);
 	const imageUrl = new URL(image, site).toString();
@@ -89,12 +95,17 @@ export function seoProps({
 	return {
 		title,
 		description,
-		canonical: url,
-		openGraph: {
-			basic: { title, type: ogType, image: imageUrl, url },
-			optional: { description, siteName: "Elysium", locale: "en_US" },
-			image: { url: imageUrl, alt: title },
-		},
+		noindex,
+		// astro-seo falls back to the request URL for an undefined canonical; only null drops the tag.
+		canonical: noindex ? null : url,
+		// Open Graph needs og:url, which astro-seo also fills with the request URL, so none at all here.
+		openGraph: noindex
+			? undefined
+			: {
+					basic: { title, type: ogType, image: imageUrl, url },
+					optional: { description, siteName: "Elysium", locale: "en_US" },
+					image: { url: imageUrl, alt: title },
+				},
 		twitter: {
 			card: "summary_large_image",
 			site: "@ElysiumOSS",
