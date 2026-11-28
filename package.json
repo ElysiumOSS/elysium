@@ -14,7 +14,6 @@
 		"@astrojs/sitemap": "^3.7.6",
 		"@astrojs/starlight": "^0.43.1",
 		"@astrojs/vercel": "^11.0.22",
-		"@effect/schema": "^0.75.5",
 		"@iconify-json/mdi": "^1.2.3",
 		"@sentry/astro": "^11.17.0",
 		"@studio-freight/lenis": "^1.0.42",

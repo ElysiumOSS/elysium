@@ -15,7 +15,6 @@
  * limitations under the License.
  */
 
-import * as S from "@effect/schema/Schema";
 import Analytics from "@vercel/analytics/astro";
 import { SEO } from "astro-seo";
 import Footer from "../components/footer.astro";
@@ -25,19 +24,19 @@ import SmoothScroll from "../components/smooth-scroll.astro";
 import { canonicalUrl, ORGANIZATION_LOGO_PATH } from "../lib/seo";
 import "../styles/global.css";
 
-const Props = S.Struct({
-  title: S.String,
-  description: S.String,
-  image: S.optional(S.String),
-  ogType: S.optional(S.String),
-});
+interface Props {
+  title: string;
+  description: string;
+  image?: string;
+  ogType?: string;
+}
 
 const {
   title,
   description,
   image = "/assets/images/og.jpg",
   ogType = "website",
-} = Astro.props as S.Schema.Type<typeof Props>;
+} = Astro.props;
 
 const site = Astro.site ?? Astro.url;
 const canonicalURL = canonicalUrl(Astro.url.pathname, site);
