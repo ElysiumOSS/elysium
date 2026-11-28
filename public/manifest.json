@@ -34,7 +34,7 @@
 		},
 		{
 			"src": "/assets/images/og.jpg",
-			"sizes": "1408x768",
+			"sizes": "1200x630",
 			"type": "image/jpeg",
 			"form_factor": "wide"
 		}
