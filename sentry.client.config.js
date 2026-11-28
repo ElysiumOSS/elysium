@@ -17,6 +17,7 @@
 // https://docs.sentry.io/platforms/javascript/guides/astro/
 
 import * as Sentry from "@sentry/astro";
+import { SENTRY_DATA_COLLECTION } from "./src/lib/sentry-data-collection.ts";
 
 const sentryDsn = import.meta.env.PUBLIC_SENTRY_DSN;
 const environment = import.meta.env.MODE || "development";
@@ -50,9 +51,9 @@ if (!sentryDsn) {
 		// Capture 100% of replay events when an error occurs
 		replaysOnErrorSampleRate: 1.0,
 
-		// Adds request headers and IP for users, for more info visit:
-		// https://docs.sentry.io/platforms/javascript/guides/astro/configuration/options/#sendDefaultPii
-		sendDefaultPii: true,
+		// No IP address, cookies or request bodies: Sentry 11's replacement for turning sendDefaultPii
+		// off. See src/lib/sentry-data-collection.ts.
+		dataCollection: SENTRY_DATA_COLLECTION,
 
 		// Additional Sentry configuration options
 		environment: environment, // Set the environment
