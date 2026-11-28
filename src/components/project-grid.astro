@@ -16,25 +16,13 @@
  */
 
 import { getElysiumRepos } from "@/lib/github";
+import { ogImageFor } from "@/lib/ogs";
 
 const projectsData = await getElysiumRepos();
 
+// Each repo's GitHub page gives its OG image; ogImageFor falls back to a placeholder and never throws.
 const projects = await Promise.all(
-  projectsData.map(async (project) => {
-    try {
-      const response = await fetch(
-        `${Astro.url.origin}/api/fetch-og-image?url=${encodeURIComponent(project.link)}`
-      );
-      if (!response.ok) {
-        return { ...project, imageUrl: "https://placehold.co/1200x630" };
-      }
-      const { imageUrl } = await response.json();
-      return { ...project, imageUrl };
-    } catch (error) {
-      console.error(`Failed to fetch OG image for ${project.title}:`, error);
-      return { ...project, imageUrl: "https://placehold.co/1200x630" };
-    }
-  })
+  projectsData.map(async (project) => ({ ...project, imageUrl: await ogImageFor(project.link) }))
 );
 ---
 

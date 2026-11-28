@@ -14,9 +14,51 @@
  * limitations under the License.
  */
 
+/**
+ * Open Graph images for the project grid. The grid renders on the server, so it calls
+ * {@link ogImageFor} directly with each repo's GitHub URL; there is no public endpoint that
+ * fetches caller-chosen URLs.
+ */
+
 import ogs from "open-graph-scraper";
 
-export const userAgent =
+const userAgent =
 	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/112.0.0.0 Safari/537.36";
 
-export { ogs };
+/** Shown when a page has no usable og:image or can't be fetched. */
+export const PLACEHOLDER_IMAGE = "https://placehold.co/1200x630";
+
+/** Seconds to wait for a page before falling back to the placeholder. */
+const FETCH_TIMEOUT_SECONDS = 5;
+
+/** True for an absolute https URL. */
+export function isHttpsUrl(value: string | undefined): value is string {
+	if (!value) return false;
+	try {
+		return new URL(value).protocol === "https:";
+	} catch {
+		return false;
+	}
+}
+
+/** The first https og:image in a scrape result, else the placeholder. */
+export function pickOgImage(result: { ogImage?: { url?: string }[] }): string {
+	const url = result.ogImage?.[0]?.url;
+	return isHttpsUrl(url) ? url : PLACEHOLDER_IMAGE;
+}
+
+/** The og:image of an https page, else the placeholder. Never throws. */
+export async function ogImageFor(link: string | undefined): Promise<string> {
+	if (!isHttpsUrl(link)) return PLACEHOLDER_IMAGE;
+	try {
+		const { result } = await ogs({
+			url: link,
+			timeout: FETCH_TIMEOUT_SECONDS,
+			fetchOptions: { headers: { "user-agent": userAgent } },
+		});
+		return pickOgImage(result);
+	} catch (error) {
+		console.error(`Failed to fetch the OG image for ${link}:`, error);
+		return PLACEHOLDER_IMAGE;
+	}
+}
