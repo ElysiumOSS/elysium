@@ -27,10 +27,32 @@ describe("Sentry data collection", () => {
 		expect(setting.httpBodies).toEqual([]);
 	});
 
-	test("filters the headers and query parameters that carry the visitor's address", async () => {
+	test("filters the headers and query parameters that carry the visitor's address, and the Referer header", async () => {
 		const setting = await dataCollection();
-		expect(setting.httpHeaders).toEqual({ request: { deny: ADDRESS_TERMS }, response: { deny: ADDRESS_TERMS } });
+		expect(setting.httpHeaders).toEqual({
+			request: { deny: [...ADDRESS_TERMS, "referer"] },
+			response: { deny: ADDRESS_TERMS },
+		});
 		expect(setting.urlQueryParams).toEqual({ deny: ADDRESS_TERMS });
+	});
+
+	test("the installed SDK replaces the Referer value and keeps the other headers", async () => {
+		const setting = await dataCollection();
+		// The two functions Sentry filters request headers with: one for an event's request.headers (browser
+		// events and replays, where HttpContext sends document.referrer as "Referer", and server error events),
+		// one for the http.request.header.* attributes on server spans.
+		const { _INTERNAL_filterKeyValueData, httpHeadersToSpanAttributes } = await import("@sentry/core");
+		const referer = "https://example.org/search?q=private";
+		expect(_INTERNAL_filterKeyValueData({ Referer: referer, "User-Agent": "agent" }, setting.httpHeaders.request)).toEqual({
+			Referer: "[Filtered]",
+			"User-Agent": "agent",
+		});
+		// Sentry.init resolves the setting before the filters read it; httpHeaders and cookies pass through unchanged.
+		const resolved = setting as unknown as Parameters<typeof httpHeadersToSpanAttributes>[1];
+		expect(httpHeadersToSpanAttributes({ referer, "user-agent": "agent" }, resolved)).toEqual({
+			"http.request.header.referer": ["[Filtered]"],
+			"http.request.header.user-agent": ["agent"],
+		});
 	});
 
 	test("turns off the remaining categories, as Sentry's v10 default did", async () => {
