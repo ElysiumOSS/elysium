@@ -352,23 +352,3 @@ Astro.response.headers.set("Cache-Control", "public, max-age=0, must-revalidate"
     }
   }
 </style>
-
-<script>
-  import * as Sentry from "@sentry/astro";
-
-  function handleClick() {
-    // Send a log before throwing the error
-    Sentry.logger.info(
-      Sentry.logger.fmt`User ${"sentry-test"} triggered test error button`,
-      {
-        action: "test_error_button_click",
-      }
-    );
-    throw new Error("This is a test error from Elysium");
-  }
-
-  const button = document.querySelector("#sentry-test-button");
-  if (button) {
-    button.addEventListener("click", handleClick);
-  }
-</script>
