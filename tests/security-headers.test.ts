@@ -66,9 +66,9 @@ describe("pages", () => {
 		const offenders: string[] = [];
 		for await (const file of new Bun.Glob("src/**/*.astro").scan({ cwd: root.pathname })) {
 			const source = await Bun.file(new URL(file, root)).text();
-			for (const [tag] of source.matchAll(/<script\b[^>]*>/g)) {
+			for (const [tag] of source.matchAll(/<script\b[^>]*>/gi)) {
 				if (!tag.includes("is:inline") && !tag.includes("set:html")) continue;
-				if (tag.includes("src=") || tag.includes('type="application/ld+json"')) continue;
+				if (/\ssrc\s*=/i.test(tag) || /\stype\s*=\s*["']?application\/ld\+json/i.test(tag)) continue;
 				offenders.push(`${file}: ${tag}`);
 			}
 		}

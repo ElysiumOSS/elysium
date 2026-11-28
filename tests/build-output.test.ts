@@ -38,7 +38,7 @@ function isExecutableType(attributes: string): boolean {
 /** Everything in the HTML that only runs with script-src 'unsafe-inline'. */
 function inlineScripts(html: string): string[] {
 	const found: string[] = [];
-	for (const [, attributes = "", body = ""] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+	for (const [, attributes = "", body = ""] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi)) {
 		if (/\ssrc\s*=/i.test(attributes) || !isExecutableType(attributes)) continue;
 		found.push(`<script${attributes}>${body.trim().slice(0, 80)}`);
 	}
@@ -48,9 +48,9 @@ function inlineScripts(html: string): string[] {
 }
 
 describe("inlineScripts", () => {
-	test("finds inline classic and module scripts, event handlers and javascript: URLs", () => {
-		const html = `<script>a()</script><script type="module">b()</script><button onclick="c()"></button><a href="javascript:d()">x</a>`;
-		expect(inlineScripts(html)).toHaveLength(4);
+	test("finds inline classic and module scripts (any case, loose end tags), event handlers and javascript: URLs", () => {
+		const html = `<script>a()</script><script type="module">b()</script><button onclick="c()"></button><a href="javascript:d()">x</a><SCRIPT>e()</SCRIPT ><script>f()</script\n>`;
+		expect(inlineScripts(html)).toHaveLength(6);
 	});
 
 	test("ignores external scripts and JSON-LD", () => {
