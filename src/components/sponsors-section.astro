@@ -649,6 +649,13 @@ const sponsorPlatforms = [
     margin-bottom: 3rem;
   }
 
+  /* Two columns from tablet width up, so the four cards form a 2x2 grid instead of 3 + 1. */
+  @media (min-width: 769px) {
+    .sponsors-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
   .sponsor-card {
     position: relative;
     background: rgba(15, 10, 26, 0.6);
