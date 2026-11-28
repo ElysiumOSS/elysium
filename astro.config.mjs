@@ -31,10 +31,18 @@ export default defineConfig({
 			project: "elysium",
 			org: "womb0comb0",
 			authToken: process.env.SENTRY_AUTH_TOKEN,
+			// sentry.client.config.js passes `release` to Sentry.init, so the integration need not
+			// put it in every page as an inline <script> (which script-src 'self' would block).
+			release: { inject: false },
 		}),
 	],
 
 	vite: {
 		plugins: [tailwindcss()],
+		build: {
+			// Astro inlines small bundled scripts into the HTML; keep every script a file in /_astro/
+			// so script-src needs no 'unsafe-inline' or hashes. Other assets keep Vite's 4 KiB default.
+			assetsInlineLimit: (filePath) => (filePath.endsWith(".js") ? false : undefined),
+		},
 	},
 });

@@ -1,0 +1,77 @@
+import { describe, expect, test } from "bun:test";
+import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS } from "../src/lib/security-headers";
+
+const root = new URL("../", import.meta.url);
+
+function directive(name: string): string[] | undefined {
+	const found = CONTENT_SECURITY_POLICY.split(";")
+		.map((part) => part.trim().split(/\s+/))
+		.find(([key]) => key === name);
+	return found?.slice(1);
+}
+
+describe("Content-Security-Policy", () => {
+	test("allows scripts only from this origin, with no 'unsafe-inline'", () => {
+		expect(directive("script-src")).toEqual(["'self'"]);
+	});
+
+	test("sends analytics and error reports only to this origin", () => {
+		expect(directive("connect-src")).toEqual(["'self'"]);
+	});
+
+	test("lets Sentry Replay start its blob: compression worker", () => {
+		expect(directive("worker-src")).toEqual(["'self'", "blob:"]);
+	});
+
+	test("allows https and data: images but not plain http", () => {
+		expect(directive("img-src")).toEqual(["'self'", "data:", "https:"]);
+	});
+
+	test("blocks plugins, <base> changes, foreign form targets and framing", () => {
+		expect(directive("object-src")).toEqual(["'none'"]);
+		expect(directive("base-uri")).toEqual(["'self'"]);
+		expect(directive("form-action")).toEqual(["'self'"]);
+		expect(directive("frame-ancestors")).toEqual(["'none'"]);
+	});
+
+	test("names no third-party host", () => {
+		expect(CONTENT_SECURITY_POLICY).not.toMatch(/posthog|sentry|vercel|https?:\/\//);
+	});
+});
+
+describe("SECURITY_HEADERS", () => {
+	test("carries the policy and the four other headers", () => {
+		expect(SECURITY_HEADERS).toEqual({
+			"Content-Security-Policy": CONTENT_SECURITY_POLICY,
+			"X-Frame-Options": "DENY",
+			"X-Content-Type-Options": "nosniff",
+			"Referrer-Policy": "strict-origin-when-cross-origin",
+			"Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+		});
+	});
+
+	test("cannot be changed at runtime", () => {
+		expect(Object.isFrozen(SECURITY_HEADERS)).toBe(true);
+	});
+
+	test("is what the middleware sets", async () => {
+		const middleware = await Bun.file(new URL("src/middleware.ts", root)).text();
+		expect(middleware).toContain("SECURITY_HEADERS");
+		expect(middleware).not.toContain("unsafe-inline");
+	});
+});
+
+describe("pages", () => {
+	test("have no inline script the CSP would block", async () => {
+		const offenders: string[] = [];
+		for await (const file of new Bun.Glob("src/**/*.astro").scan({ cwd: root.pathname })) {
+			const source = await Bun.file(new URL(file, root)).text();
+			for (const [tag] of source.matchAll(/<script\b[^>]*>/g)) {
+				if (!tag.includes("is:inline") && !tag.includes("set:html")) continue;
+				if (tag.includes("src=") || tag.includes('type="application/ld+json"')) continue;
+				offenders.push(`${file}: ${tag}`);
+			}
+		}
+		expect(offenders).toEqual([]);
+	});
+});

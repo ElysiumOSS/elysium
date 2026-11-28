@@ -22,6 +22,7 @@ import Navbar from "../components/navbar.astro";
 import PostHog from "../components/posthog-analytics.astro";
 import SmoothScroll from "../components/smooth-scroll.astro";
 import { ORGANIZATION_LOGO_PATH, seoProps } from "../lib/seo";
+import jsClassScript from "../scripts/js-class.js?url";
 import "../styles/global.css";
 
 interface Props {
@@ -45,9 +46,7 @@ const logoURL = new URL(ORGANIZATION_LOGO_PATH, site).toString();
     <meta charset="UTF-8" />
 
     <!-- Scroll-revealed content starts hidden only under html.js, so it stays visible without JavaScript. -->
-    <script is:inline>
-      document.documentElement.classList.add("js");
-    </script>
+    <script is:inline src={jsClassScript}></script>
 
     <SEO
       {...seoProps({
