@@ -21,7 +21,7 @@ import Footer from "../components/footer.astro";
 import Navbar from "../components/navbar.astro";
 import PostHog from "../components/posthog-analytics.astro";
 import SmoothScroll from "../components/smooth-scroll.astro";
-import { canonicalUrl, ORGANIZATION_LOGO_PATH } from "../lib/seo";
+import { ORGANIZATION_LOGO_PATH, seoProps } from "../lib/seo";
 import "../styles/global.css";
 
 interface Props {
@@ -31,16 +31,9 @@ interface Props {
   ogType?: string;
 }
 
-const {
-  title,
-  description,
-  image = "/assets/images/og.jpg",
-  ogType = "website",
-} = Astro.props;
+const { title, description, image, ogType } = Astro.props;
 
 const site = Astro.site ?? Astro.url;
-const canonicalURL = canonicalUrl(Astro.url.pathname, site);
-const socialImageURL = new URL(image, site).toString();
 const logoURL = new URL(ORGANIZATION_LOGO_PATH, site).toString();
 ---
 
@@ -55,78 +48,7 @@ const logoURL = new URL(ORGANIZATION_LOGO_PATH, site).toString();
     </script>
 
     <SEO
-      title={title}
-      description={description}
-      canonical={canonicalURL}
-      openGraph={{
-        basic: {
-          title: title,
-          type: ogType,
-          image: socialImageURL,
-          url: canonicalURL,
-        },
-        optional: {
-          description: description,
-          siteName: "Elysium",
-          locale: "en_US",
-        },
-        image: {
-          url: socialImageURL,
-          alt: title,
-        },
-      }}
-      twitter={{
-        card: "summary_large_image",
-        site: "@ElysiumOSS",
-        creator: "@ElysiumOSS",
-        title: title,
-        description: description,
-        image: socialImageURL,
-        imageAlt: title,
-      }}
-      extend={{
-        meta: [
-          {
-            name: "viewport",
-            content: "width=device-width, initial-scale=1.0",
-          },
-          { name: "theme-color", content: "#8B5CF6" },
-          { name: "mobile-web-app-capable", content: "yes" },
-          { name: "apple-mobile-web-app-capable", content: "yes" },
-          {
-            name: "apple-mobile-web-app-status-bar-style",
-            content: "black-translucent",
-          },
-          { name: "apple-mobile-web-app-title", content: "Elysium" },
-          { name: "application-name", content: "Elysium" },
-          { name: "msapplication-TileColor", content: "#8B5CF6" },
-          { name: "msapplication-config", content: "/browserconfig.xml" },
-          {
-            name: "keywords",
-            content:
-              "elysium, open source, development tools, framework, OSS, purple theme, modern development",
-          },
-          { name: "author", content: "Elysium OSS" },
-          { name: "robots", content: "index, follow" },
-          { name: "language", content: "English" },
-          { name: "revisit-after", content: "7 days" },
-        ],
-        link: [
-          { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
-          {
-            rel: "icon",
-            type: "image/png",
-            sizes: "192x192",
-            href: "/assets/images/logo-192.png",
-          },
-          {
-            rel: "apple-touch-icon",
-            sizes: "180x180",
-            href: "/assets/images/logo-192.png",
-          },
-          { rel: "manifest", href: "/manifest.json" },
-        ],
-      }}
+      {...seoProps({ title, description, image, ogType, pathname: Astro.url.pathname, site })}
     />
 
     <!-- Structured Data (JSON-LD) -->

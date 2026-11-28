@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { canonicalUrl, ORGANIZATION_LOGO_PATH } from "../src/lib/seo";
+import { canonicalUrl, ORGANIZATION_LOGO_PATH, seoProps } from "../src/lib/seo";
 
 const SITE = "https://elysium.tools";
 const root = new URL("../", import.meta.url);
@@ -30,6 +30,29 @@ describe("canonicalUrl", () => {
 
 	test("keeps percent-encoding as it is", () => {
 		expect(canonicalUrl("/caf%C3%A9/", SITE)).toBe("https://elysium.tools/caf%C3%A9");
+	});
+});
+
+describe("seoProps", () => {
+	const page = {
+		title: "Elysium - About",
+		description: "Learn about Elysium.",
+		pathname: "/about/",
+		site: SITE,
+	};
+
+	test("names the canonical URL as the canonical link and og:url of an indexable page", () => {
+		const props = seoProps(page);
+		expect(props.noindex).toBeFalsy();
+		expect(props.canonical).toBe("https://elysium.tools/about");
+		expect(props.openGraph?.basic.url).toBe("https://elysium.tools/about");
+		expect(props.openGraph?.basic.image).toBe("https://elysium.tools/assets/images/og.jpg");
+	});
+
+	test("adds no robots meta of its own, since astro-seo always writes one from noindex", () => {
+		const names = (seoProps(page).extend?.meta ?? []).map((meta) => meta.name?.toLowerCase());
+		expect(names).not.toContain("robots");
+		expect(names).toContain("viewport");
 	});
 });
 

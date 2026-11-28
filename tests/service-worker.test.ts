@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { runInNewContext } from "node:vm";
+import { seoProps } from "../src/lib/seo";
 
 const root = new URL("../", import.meta.url);
 const workerSource = await Bun.file(new URL("public/service-worker.js", root)).text();
@@ -119,7 +120,9 @@ describe("service worker registration", () => {
 
 	test("the web app manifest stays linked", async () => {
 		const layout = await Bun.file(new URL("src/layouts/Layout.astro", root)).text();
-		expect(layout).toContain('href: "/manifest.json"');
+		expect(layout).toContain("{...seoProps(");
+		const page = { title: "Elysium", description: "Elysium.", pathname: "/", site: "https://elysium.tools" };
+		expect(seoProps(page).extend?.link).toContainEqual({ rel: "manifest", href: "/manifest.json" });
 		expect(await Bun.file(new URL("public/manifest.json", root)).exists()).toBe(true);
 	});
 });
