@@ -26,7 +26,8 @@ const ADDRESS_TERMS = ["forwarded", "-ip", "remote-", "via", "-user"];
  * Sentry 11 removed `sendDefaultPii` (Sentry.init ignores it) and replaced it with `dataCollection`,
  * whose defaults collect more than v10 did with `sendDefaultPii` off: the visitor's IP address,
  * cookies, every request header, and request and response bodies. These are the values Sentry's
- * v10-to-v11 migration guide gives for keeping the v10 default, which was `sendDefaultPii` off.
+ * v10-to-v11 migration guide gives for keeping the v10 default, which was `sendDefaultPii` off, plus
+ * the Referer request header.
  * https://docs.sentry.io/platforms/javascript/configuration/options/#dataCollection
  */
 export const SENTRY_DATA_COLLECTION = {
@@ -34,8 +35,10 @@ export const SENTRY_DATA_COLLECTION = {
 	userInfo: false,
 	cookies: false,
 	// Other headers and query parameters are still sent; Sentry always filters tokens, keys and the like.
+	// "referer" replaces the Referer value with [Filtered]. It names the page or site the visitor came
+	// from, which can be another site's URL; in the browser Sentry sends document.referrer under it.
 	httpHeaders: {
-		request: { deny: ADDRESS_TERMS },
+		request: { deny: [...ADDRESS_TERMS, "referer"] },
 		response: { deny: ADDRESS_TERMS },
 	},
 	httpBodies: [],
