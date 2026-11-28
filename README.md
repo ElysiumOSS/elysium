@@ -112,7 +112,6 @@ Elysium is packed with features designed to provide a comprehensive and robust w
 *   ☁️ **Vercel Optimized:** Configured for serverless deployment on Vercel (`@astrojs/vercel`) for easy scaling and global distribution.
 *   📦 **Monorepo-Friendly Structure:** Designed with a clear separation of concerns, supporting future expansion.
 *   🚀 **Modern Toolchain:** Uses Vite, TailwindCSS (with DaisyUI), and Astro for a modern, efficient development experience.
-*   🔄 **Service Worker:** Includes `service-worker.js` for offline capabilities and improved asset caching.
 
 <div align="right">
   <a href="#elysium-the-high-performance-web-platform">⬆️ Back to Top</a>
