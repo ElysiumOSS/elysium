@@ -6,6 +6,7 @@ import sentry from "@sentry/astro";
 import tailwindcss from "@tailwindcss/vite";
 import icon from "astro-icon";
 import { defineConfig } from "astro/config";
+import { canonicalUrl } from "./src/lib/seo.ts";
 
 // https://astro.build/config
 export default defineConfig({
@@ -16,7 +17,10 @@ export default defineConfig({
 	site: "https://elysium.tools",
 
 	integrations: [
-		sitemap(),
+		sitemap({
+			// List each page at its canonical URL (no trailing slash), as its <link rel="canonical"> does.
+			serialize: (item) => ({ ...item, url: canonicalUrl(new URL(item.url).pathname, item.url) }),
+		}),
 		icon({
 			// Embed only the icons the site uses; "*" put all 7,638 mdi icons in the server bundle.
 			include: {
