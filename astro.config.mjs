@@ -53,6 +53,9 @@ export default defineConfig({
 
 	site: "https://elysium.tools",
 
+	// The dev toolbar sets its config with an inline <script>, which script-src 'self' blocks in astro dev.
+	devToolbar: { enabled: false },
+
 	integrations: [
 		sitemap({
 			// List each page at its canonical URL (no trailing slash), as its <link rel="canonical"> does.

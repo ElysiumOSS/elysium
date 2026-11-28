@@ -107,7 +107,7 @@ The headers reach responses in two ways, and no response gets them both ways:
 
   A path that is a static file never reaches the function, and the function's paths are never static files, so each header is sent once.
 
-In `astro dev`, files from `public/` don't get the headers, and the console shows two CSP errors that production doesn't have: Astro's dev toolbar sets its config with an inline script, and Vercel Analytics loads a debug script from `va.vercel-scripts.com` in development only.
+In `astro dev` the console shows no CSP errors. Astro's dev toolbar, which sets its config with an inline script, is turned off (`devToolbar` in `astro.config.mjs`), and Vercel Analytics, which loads a debug script from `va.vercel-scripts.com` in development, is only on the page in production builds. Files from `public/` still don't get the headers in `astro dev`.
 
 ## Observability
 
@@ -115,7 +115,7 @@ Sentry and PostHog are off unless their environment variables are set:
 
 - **Sentry** (the `@sentry/astro` integration in `astro.config.mjs`, set up by `sentry.client.config.js` and `sentry.server.config.js`). Without `PUBLIC_SENTRY_DSN`, both files log a warning and skip `Sentry.init`. With it, the server and the browser report errors and traces (10% of traces in production). The browser also records session replays (1% of sessions in production, and every session with an error) and sends everything through `/api/sentry-tunnel`. Sentry is the only session recorder; PostHog's is turned off. `sendDefaultPii` is on. Events are tagged with the release `elysium@<PUBLIC_APP_VERSION>`. With `SENTRY_AUTH_TOKEN` set, the build also uploads source maps and creates a Sentry release, but it names that release from `SENTRY_RELEASE` or the commit SHA, not `elysium@<PUBLIC_APP_VERSION>`; without the token the build only prints a warning.
 - **PostHog** (`src/components/posthog-analytics.astro`, which loads `src/scripts/posthog.js`). Astro bundles the snippet into a file under `/_astro/`, and it runs only if `PUBLIC_POSTHOG_KEY` was set at build time; without the key the file is empty. It loads PostHog's library and sends events through `/api/hog`, captures page views and page leaves, and creates person profiles only for identified users. Session recording is off (`disable_session_recording: true`), which overrides the PostHog project setting, so PostHog never loads its recorder.
-- **Vercel Web Analytics** (`<Analytics />` in `src/layouts/Layout.astro`). It has no environment variable: the component is on every page, and Vercel collects data only if Web Analytics is turned on for the project.
+- **Vercel Web Analytics** (`<Analytics />` in `src/layouts/Layout.astro`). It has no environment variable: the component is on every page of a production build (`astro dev` leaves it out), and Vercel collects data only if Web Analytics is turned on for the project.
 
 ## Environment variables
 
@@ -150,7 +150,7 @@ bun run build    # writes dist/ and .vercel/output/
 
 `bun run preview` (`astro preview`) does not work: the Vercel adapter does not support the preview command for server output. Check production builds on a Vercel deployment instead.
 
-The tests cover the GitHub fetch and title casing, Open Graph image selection, the rules of both proxies, the SEO helpers, the health and version routes, the service worker kill switch, the footer's License link, a rule of one `<style>` block per component, the security headers and Content-Security-Policy (including that no `.astro` file has an inline script and that PostHog doesn't record sessions), and the static-file header routes. After `bun run build`, `tests/build-output.test.ts` also checks that the built HTML has no inline script and that `.vercel/output/config.json` gives every static file and the 404 page the headers; it is skipped when there is no build, and it reads whatever build is there, so rebuild after changing the source. There is no lint or type-check script; `astro check` needs `@astrojs/check` and `typescript`, which are not dependencies.
+The tests cover the GitHub fetch and title casing, Open Graph image selection, the rules of both proxies, the SEO helpers, the health and version routes, the service worker kill switch, the footer's License link, a rule of one `<style>` block per component, the security headers and Content-Security-Policy (including that no `.astro` file has an inline script, that PostHog doesn't record sessions, and that `astro dev` runs without the dev toolbar and without Vercel Analytics), and the static-file header routes. After `bun run build`, `tests/build-output.test.ts` also checks that the built HTML has no inline script and that `.vercel/output/config.json` gives every static file and the 404 page the headers; it is skipped when there is no build, and it reads whatever build is there, so rebuild after changing the source. There is no lint or type-check script; `astro check` needs `@astrojs/check` and `typescript`, which are not dependencies.
 
 ## Deployment
 

@@ -76,6 +76,19 @@ describe("pages", () => {
 	});
 });
 
+describe("astro dev", () => {
+	test("runs without the dev toolbar, whose inline config script script-src 'self' blocks", async () => {
+		const config = await Bun.file(new URL("astro.config.mjs", root)).text();
+		expect(config).toMatch(/^\s*devToolbar:\s*\{\s*enabled:\s*false\s*\},?\s*$/m);
+	});
+
+	test("leaves out Vercel Analytics, which loads a debug script from va.vercel-scripts.com in development", async () => {
+		const layout = await Bun.file(new URL("src/layouts/Layout.astro", root)).text();
+		const uses = [...layout.matchAll(/^.*<Analytics\b.*$/gm)].map(([line]) => line.trim());
+		expect(uses).toEqual(["{import.meta.env.PROD && <Analytics />}"]);
+	});
+});
+
 describe("session recording", () => {
 	test("PostHog leaves it to Sentry", async () => {
 		const posthog = await Bun.file(new URL("src/scripts/posthog.js", root)).text();

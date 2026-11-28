@@ -88,7 +88,8 @@ const logoURL = new URL(ORGANIZATION_LOGO_PATH, site).toString();
     />
 
     <!-- Vercel Analytics -->
-    <Analytics />
+    {/* Production builds only: in development it loads a debug script from va.vercel-scripts.com, which script-src 'self' blocks. */}
+    {import.meta.env.PROD && <Analytics />}
 
     <!-- PostHog Analytics -->
     <PostHog />
