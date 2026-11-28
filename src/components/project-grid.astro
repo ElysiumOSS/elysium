@@ -15,47 +15,70 @@
  * limitations under the License.
  */
 
-import { getElysiumRepos } from "@/lib/github";
+import type { Project } from "@/core/types/project";
 import { ogImageFor } from "@/lib/ogs";
 
-const projectsData = await getElysiumRepos();
+interface Props {
+  /** The page fetches the repos so it can choose cache headers before the response starts. */
+  repos: Omit<Project, "imageUrl">[];
+}
+
+const { repos } = Astro.props;
 
 // Each repo's GitHub page gives its OG image; ogImageFor falls back to a placeholder and never throws.
 const projects = await Promise.all(
-  projectsData.map(async (project) => ({ ...project, imageUrl: await ogImageFor(project.link) }))
+  repos.map(async (project) => ({ ...project, imageUrl: await ogImageFor(project.link) }))
 );
 ---
 
 <section class="projects" id="projects">
   <div class="container">
     <h2 class="section-heading sr-only">Featured Projects</h2>
-    <div class="grid">
-      {
-        projects.map((project, index) => (
+    {
+      projects.length > 0 ? (
+        <div class="grid">
+          {projects.map((project, index) => (
+            <a
+              href={project.link || "#"}
+              class="project-card"
+              data-scroll-animate="fade-up"
+              data-delay={index * 100}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <div class="card-image-container">
+                <img
+                  src={project.imageUrl}
+                  alt={`${project.title} OG Image`}
+                  class="card-image"
+                  width="1200"
+                  height="630"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+              <div class="card-content">
+                <h3 class="project-title">{project.title}</h3>
+                <span class="project-year">{project.year}</span>
+                <p class="description">{project.description}</p>
+              </div>
+            </a>
+          ))}
+        </div>
+      ) : (
+        <div class="projects-empty">
+          <p>Our project list didn't load just now.</p>
           <a
-            href={project.link || "#"}
-            class="project-card"
-            data-scroll-animate="fade-up"
-            data-delay={index * 100}
+            href="https://github.com/ElysiumOSS"
+            class="projects-empty-link"
             target="_blank"
             rel="noopener noreferrer"
           >
-            <div class="card-image-container">
-              <img
-                src={project.imageUrl}
-                alt={`${project.title} OG Image`}
-                class="card-image"
-              />
-            </div>
-            <div class="card-content">
-              <h3 class="project-title">{project.title}</h3>
-              <span class="project-year">{project.year}</span>
-              <p class="description">{project.description}</p>
-            </div>
+            Browse every project on GitHub <span aria-hidden="true">&rarr;</span>
           </a>
-        ))
-      }
-    </div>
+        </div>
+      )
+    }
   </div>
 </section>
 
@@ -109,6 +132,57 @@ const projects = await Promise.all(
       0 8px 24px rgba(0, 0, 0, 0.3),
       0 0 0 1px rgba(167, 139, 250, 0.1) inset;
     background: rgba(25, 20, 35, 0.7);
+  }
+
+  .projects-empty {
+    max-width: 520px;
+    margin: 0 auto;
+    padding: 2.5rem 2rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.25rem;
+    text-align: center;
+    background: rgba(25, 20, 35, 0.6);
+    border: 1px solid rgba(167, 139, 250, 0.15);
+    border-radius: 20px;
+    backdrop-filter: blur(16px) saturate(150%);
+  }
+
+  .projects-empty p {
+    margin: 0;
+    color: rgba(255, 255, 255, 0.65);
+    font-size: 0.95rem;
+    line-height: 1.5;
+  }
+
+  .projects-empty-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem 1.5rem;
+    border-radius: 100px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.9);
+    text-decoration: none;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(167, 139, 250, 0.25);
+    transition:
+      background-color 0.3s ease,
+      border-color 0.3s ease,
+      transform 0.3s ease;
+  }
+
+  .projects-empty-link:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(167, 139, 250, 0.4);
+    transform: translateY(-2px);
+  }
+
+  .projects-empty-link:focus-visible {
+    outline: 2px solid rgba(167, 139, 250, 0.8);
+    outline-offset: 3px;
   }
 
   .card-image-container {
