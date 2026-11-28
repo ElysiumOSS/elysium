@@ -46,8 +46,8 @@
     // Expose lenis globally for use in other scripts
     (window as any).lenis = lenis;
 
-    // Handle anchor links
-    document.querySelectorAll('a[href^="#"]').forEach((anchor) => {
+    // Handle anchor links. The skip link keeps the native jump, which also moves keyboard focus.
+    document.querySelectorAll('a[href^="#"]:not(.skip-link)').forEach((anchor) => {
       anchor.addEventListener("click", (e) => {
         e.preventDefault();
         const target = document.querySelector(

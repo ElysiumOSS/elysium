@@ -1,0 +1,104 @@
+---
+/**
+ * Copyright 2025 Elysium OSS
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import Layout from "@/layouts/Layout.astro";
+
+// Built once as 404.html; the Vercel adapter serves it with a 404 status for every unmatched URL.
+export const prerender = true;
+---
+
+<Layout
+  title="Elysium - Page Not Found"
+  description="This page doesn't exist. Head back to the Elysium home page to explore our open-source projects."
+>
+  <section class="not-found">
+    <p class="not-found-code">404</p>
+    <h1>Page not found</h1>
+    <p class="not-found-text">
+      The page you're looking for doesn't exist or has moved.
+    </p>
+    <a href="/" class="not-found-link">Back to home</a>
+  </section>
+</Layout>
+
+<style>
+  .not-found {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.25rem;
+    padding: 8rem 1.5rem 4rem;
+    text-align: center;
+  }
+
+  .not-found-code {
+    color: rgba(167, 139, 250, 1);
+    font-size: 0.95rem;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .not-found h1 {
+    font-size: clamp(2.5rem, 5vw, 3.5rem);
+    background: linear-gradient(
+      135deg,
+      hsl(var(--color-primary-hsl)) 0%,
+      hsl(var(--color-secondary-hsl)) 50%,
+      hsl(var(--color-accent-hsl)) 100%
+    );
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+
+  .not-found-text {
+    max-width: 32rem;
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 1.125rem;
+    line-height: 1.7;
+  }
+
+  .not-found-link {
+    margin-top: 0.75rem;
+    padding: 0.875rem 1.75rem;
+    border-radius: 100px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.9);
+    text-decoration: none;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(167, 139, 250, 0.25);
+    transition:
+      background-color 0.3s ease,
+      border-color 0.3s ease,
+      transform 0.3s ease;
+  }
+
+  .not-found-link:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(167, 139, 250, 0.4);
+    transform: translateY(-2px);
+  }
+
+  .not-found-link:focus-visible {
+    outline: 2px solid rgba(167, 139, 250, 0.8);
+    outline-offset: 3px;
+  }
+</style>

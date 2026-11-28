@@ -15,8 +15,6 @@
  * limitations under the License.
  */
 
-import Footer from "@/components/footer.astro";
-import Navbar from "@/components/navbar.astro";
 import ProjectGrid from "@/components/project-grid.astro";
 import Layout from "@/layouts/Layout.astro";
 import { getElysiumRepos } from "@/lib/github";
@@ -40,8 +38,6 @@ Astro.response.headers.set("Cache-Control", "public, max-age=0, must-revalidate"
   title="Elysium"
   description="Elysium is a modern open-source development framework and toolkit. A sacred realm for creation, exploration, and continuous development. Built by the community, for the community. Join us on GitHub."
 >
-  <Navbar />
-
   <!-- Hero Section -->
   <section class="hero">
     <div class="hero-container">
@@ -89,7 +85,6 @@ Astro.response.headers.set("Cache-Control", "public, max-age=0, must-revalidate"
   </section>
 
   <ProjectGrid repos={repos} />
-  <Footer />
 </Layout>
 
 <style>

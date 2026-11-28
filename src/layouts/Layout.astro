@@ -18,6 +18,8 @@
 import * as S from "@effect/schema/Schema";
 import Analytics from "@vercel/analytics/astro";
 import { SEO } from "astro-seo";
+import Footer from "../components/footer.astro";
+import Navbar from "../components/navbar.astro";
 import PostHog from "../components/posthog-analytics.astro";
 import SmoothScroll from "../components/smooth-scroll.astro";
 import "../styles/global.css";
@@ -162,13 +164,18 @@ const socialImageURL = new URL(image, Astro.site).toString();
     <SmoothScroll />
   </head>
   <body>
+    <a href="#main" class="skip-link">Skip to content</a>
     <div class="background-effects">
       <div class="blob blob1"></div>
       <div class="blob blob2"></div>
       <div class="blob blob3"></div>
       <div class="grain"></div>
     </div>
-    <slot />
+    <Navbar />
+    <main id="main" tabindex="-1">
+      <slot />
+    </main>
+    <Footer />
   </body>
 </html>
 
@@ -177,6 +184,32 @@ const socialImageURL = new URL(image, Astro.site).toString();
     margin: 0;
     padding: 0;
     box-sizing: border-box;
+  }
+
+  .skip-link {
+    position: fixed;
+    top: 1rem;
+    left: 1rem;
+    z-index: 1001;
+    padding: 0.75rem 1.25rem;
+    border-radius: 100px;
+    background: #0f0a1a;
+    border: 1px solid rgba(167, 139, 250, 0.5);
+    color: #fff;
+    font-weight: 600;
+    text-decoration: none;
+    transform: translateY(calc(-100% - 2rem));
+  }
+
+  .skip-link:focus {
+    transform: none;
+    outline: 2px solid rgba(167, 139, 250, 0.8);
+    outline-offset: 3px;
+  }
+
+  /* #main takes focus from the skip link only so the next Tab starts inside it. */
+  #main:focus {
+    outline: none;
   }
 
   .background-effects {
