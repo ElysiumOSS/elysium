@@ -45,6 +45,11 @@ const socialImageURL = new URL(image, Astro.site).toString();
   <head>
     <meta charset="UTF-8" />
 
+    <!-- Scroll-revealed content starts hidden only under html.js, so it stays visible without JavaScript. -->
+    <script is:inline>
+      document.documentElement.classList.add("js");
+    </script>
+
     <SEO
       title={title}
       description={description}
@@ -233,6 +238,12 @@ const socialImageURL = new URL(image, Astro.site).toString();
       transparent 100%
     );
     animation: move-blob-3 35s ease-in-out infinite alternate;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .blob {
+      animation: none;
+    }
   }
 
   @keyframes move-blob-1 {

@@ -268,8 +268,6 @@
   .section-header {
     text-align: center;
     margin-bottom: 5rem;
-    opacity: 0;
-    transform: translateY(30px);
   }
 
   .section-header h2 {
@@ -310,8 +308,6 @@
   }
 
   .text-block {
-    opacity: 0;
-    transform: translateY(40px);
     padding: 2rem;
     background: rgba(139, 92, 246, 0.03);
     border: 1px solid rgba(139, 92, 246, 0.1);
@@ -380,8 +376,6 @@
   .symbolism {
     padding-top: 2.5rem;
     border-top: 1px solid rgba(167, 139, 250, 0.15);
-    opacity: 0;
-    transform: translateY(40px);
   }
 
   .symbolism h3 {
@@ -474,8 +468,6 @@
     border: 1px solid rgba(167, 139, 250, 0.15);
     border-radius: 20px;
     padding: 2.5rem;
-    opacity: 0;
-    transform: translateY(40px);
     transition: all 0.4s ease;
   }
 
@@ -670,14 +662,40 @@
       height: 56px;
     }
   }
+
+  /* Hidden until Motion reveals it, only when that script can run and motion is welcome. */
+  @media (prefers-reduced-motion: no-preference) {
+    :global(html.js) .section-header {
+      opacity: 0;
+      transform: translateY(30px);
+    }
+
+    :global(html.js) .text-block,
+    :global(html.js) .symbolism,
+    :global(html.js) .sidebar-card {
+      opacity: 0;
+      transform: translateY(40px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .card-icon-svg {
+      animation: none;
+    }
+  }
 </style>
 
 <script>
   import { animate, inView, stagger } from "motion";
 
-  const scrollAnimateElements = document.querySelectorAll(
-    '[data-scroll-animate="fade-up"]'
-  );
+  // With reduced motion the CSS never hides these elements, so skip the fade-ins and the parallax.
+  const reduceMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  ).matches;
+
+  const scrollAnimateElements = reduceMotion
+    ? []
+    : document.querySelectorAll('[data-scroll-animate="fade-up"]');
 
   scrollAnimateElements.forEach((el) => {
     const delay = parseInt(el.getAttribute("data-delay") || "0");
@@ -685,33 +703,33 @@
     inView(
       el,
       () => {
-        animate(el as any, { opacity: 1, y: 0 }, {
+        animate(el, { opacity: 1, y: 0 }, {
           duration: 0.8,
           delay: delay / 1000,
-          easing: [0.22, 1, 0.36, 1],
-        } as any);
+          ease: [0.22, 1, 0.36, 1],
+        });
       },
       { amount: 0.3 }
     );
   });
 
   const symbolCards = document.querySelectorAll(".symbol");
-  if (symbolCards.length > 0) {
+  if (!reduceMotion && symbolCards.length > 0) {
     inView(
       ".symbols-grid",
       () => {
-        animate(Array.from(symbolCards) as any, { opacity: 1, y: 0 }, {
+        animate(symbolCards, { opacity: 1, y: 0 }, {
           duration: 0.6,
           delay: stagger(0.1),
-          easing: [0.22, 1, 0.36, 1],
-        } as any);
+          ease: [0.22, 1, 0.36, 1],
+        });
       },
       { amount: 0.3 }
     );
   }
 
   const sidebar = document.querySelector(".about-sidebar");
-  if (sidebar && window.innerWidth > 968) {
+  if (!reduceMotion && sidebar && window.innerWidth > 968) {
     window.addEventListener(
       "scroll",
       () => {

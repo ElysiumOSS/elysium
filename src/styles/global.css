@@ -30,6 +30,12 @@
     display: none;
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+
   body {
     line-height: 1.6;
     overflow-x: hidden;

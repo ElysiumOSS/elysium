@@ -287,6 +287,12 @@ Astro.response.headers.set("Cache-Control", "public, max-age=0, must-revalidate"
     }
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    .visual-orb {
+      animation: none;
+    }
+  }
+
   @media (max-width: 968px) {
     .hero {
       min-height: auto;
