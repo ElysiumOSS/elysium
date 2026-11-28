@@ -27,9 +27,9 @@ if (posthogKey) {
 		api_host: "/api/hog",
 		defaults: "2025-05-24",
 		person_profiles: "identified_only",
-		session_recording: {
-			recordCrossOriginIframes: false,
-		},
+		// Sentry records sessions; PostHog only counts page views. Recording runs only when both the
+		// project setting and this option allow it, so this keeps it off whatever the project says.
+		disable_session_recording: true,
 		capture_pageview: true,
 		capture_pageleave: true,
 		loaded(posthog) {

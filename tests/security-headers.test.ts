@@ -75,3 +75,17 @@ describe("pages", () => {
 		expect(offenders).toEqual([]);
 	});
 });
+
+describe("session recording", () => {
+	test("PostHog leaves it to Sentry", async () => {
+		const posthog = await Bun.file(new URL("src/scripts/posthog.js", root)).text();
+		expect(posthog).toContain("disable_session_recording: true");
+		expect(posthog).not.toMatch(/(?<!disable_)session_recording\s*:/);
+	});
+
+	test("Sentry keeps Replay in the browser", async () => {
+		const sentry = await Bun.file(new URL("sentry.client.config.js", root)).text();
+		expect(sentry).toContain("Sentry.replayIntegration()");
+		expect(sentry).toMatch(/replaysOnErrorSampleRate:\s*1\.0/);
+	});
+});
