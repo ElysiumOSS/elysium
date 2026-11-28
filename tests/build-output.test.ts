@@ -1,10 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
+import { SECURITY_HEADERS } from "../src/lib/security-headers";
+import { MAX_ROUTE_SRC_LENGTH, type VercelRoute } from "../src/lib/vercel-static-headers";
 
 // Checks what `bun run build` wrote. Skipped until a build exists; rebuild after changing the
 // source, or these read the previous build.
 const root = new URL("../", import.meta.url);
 const STATIC_DIRS = ["dist/client", ".vercel/output/static"].filter((dir) => existsSync(new URL(dir, root)));
+const VERCEL_CONFIG = new URL(".vercel/output/config.json", root);
+const VERCEL_STATIC = new URL(".vercel/output/static/", root);
 
 // The <script> types a browser runs (https://html.spec.whatwg.org/multipage/scripting.html#prepare-the-script-element).
 // Any other type, such as application/ld+json, is a data block that CSP does not govern.
@@ -65,5 +69,43 @@ describe.skipIf(STATIC_DIRS.length === 0)("built pages", () => {
 			}
 		}
 		expect(offenders).toEqual([]);
+	});
+});
+
+const routes: VercelRoute[] = existsSync(VERCEL_CONFIG) ? (await Bun.file(VERCEL_CONFIG).json()).routes : [];
+
+describe.skipIf(routes.length === 0 || !existsSync(VERCEL_STATIC))("built Vercel routes", () => {
+	const filesystem = routes.findIndex((route) => route.handle === "filesystem");
+	const headerRoutes = routes.slice(0, filesystem).filter((route) => route.headers?.["Content-Security-Policy"]);
+
+	test("routes before the filesystem check give static files the security headers", () => {
+		expect(headerRoutes.length).toBeGreaterThan(0);
+		for (const route of headerRoutes) {
+			expect(route.headers).toEqual({ ...SECURITY_HEADERS });
+			expect(route.continue).toBe(true);
+			expect(route.src?.length).toBeLessThanOrEqual(MAX_ROUTE_SRC_LENGTH);
+		}
+	});
+
+	test("each file in .vercel/output/static matches exactly one of them, and no page the function renders does", async () => {
+		const patterns = headerRoutes.map((route) => new RegExp(route.src ?? "^$"));
+		const matches = (path: string) => patterns.filter((pattern) => pattern.test(path)).length;
+		const wrong: string[] = [];
+		for await (const file of new Bun.Glob("**/*").scan({ cwd: VERCEL_STATIC.pathname, dot: true })) {
+			if (matches(`/${file}`) !== 1) wrong.push(file);
+		}
+		expect(wrong).toEqual([]);
+		for (const path of ["/", "/about", "/support", "/api/health", "/api/hog/static/array.js", "/_image"]) {
+			expect({ path, matches: matches(path) }).toEqual({ path, matches: 0 });
+		}
+	});
+
+	test("the 404.html fallback carries the security headers", () => {
+		const fallback = routes.find((route) => route.dest === "/404.html" && route.status === 404);
+		expect(fallback?.headers).toEqual({ ...SECURITY_HEADERS });
+	});
+
+	test("no route the function serves sets a header, so the middleware's are the only copy", () => {
+		expect(routes.filter((route) => route.dest === "_render" && route.headers)).toEqual([]);
 	});
 });

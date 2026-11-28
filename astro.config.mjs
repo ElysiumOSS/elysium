@@ -1,12 +1,49 @@
 // @ts-check
 
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import { join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import sitemap from "@astrojs/sitemap";
 import vercel from "@astrojs/vercel";
 import sentry from "@sentry/astro";
 import tailwindcss from "@tailwindcss/vite";
 import icon from "astro-icon";
 import { defineConfig } from "astro/config";
+import { SECURITY_HEADERS } from "./src/lib/security-headers.ts";
 import { canonicalUrl } from "./src/lib/seo.ts";
+import { withStaticHeaders } from "./src/lib/vercel-static-headers.ts";
+
+/**
+ * Gives the files Vercel serves without the function (everything in .vercel/output/static, and the
+ * 404.html sent for unmatched URLs) the headers the middleware sets on rendered responses. Astro runs
+ * the adapter's hooks first, so .vercel/output/config.json exists by now; the adapter copies the
+ * client directory into .vercel/output/static after every listed integration has run.
+ * @returns {import("astro").AstroIntegration}
+ */
+function staticSecurityHeaders() {
+	/** @type {URL} */
+	let root;
+	return {
+		name: "elysium:static-security-headers",
+		hooks: {
+			"astro:config:done": ({ config }) => {
+				root = config.root;
+			},
+			"astro:build:done": async ({ dir, logger }) => {
+				const clientDir = fileURLToPath(dir);
+				const files = (await readdir(clientDir, { recursive: true, withFileTypes: true }))
+					.filter((entry) => entry.isFile())
+					.map((entry) => relative(clientDir, join(entry.parentPath, entry.name)).split(sep).join("/"))
+					.sort();
+				const configFile = new URL("./.vercel/output/config.json", root);
+				const vercelConfig = JSON.parse(await readFile(configFile, "utf8"));
+				const routes = withStaticHeaders(vercelConfig.routes, files, SECURITY_HEADERS);
+				await writeFile(configFile, `${JSON.stringify({ ...vercelConfig, routes }, null, "\t")}\n`);
+				logger.info(`Added security headers for ${files.length} static files and the 404 fallback`);
+			},
+		},
+	};
+}
 
 // https://astro.build/config
 export default defineConfig({
@@ -35,6 +72,8 @@ export default defineConfig({
 			// put it in every page as an inline <script> (which script-src 'self' would block).
 			release: { inject: false },
 		}),
+		// Last, so it sees every file the other integrations write into the client output.
+		staticSecurityHeaders(),
 	],
 
 	vite: {

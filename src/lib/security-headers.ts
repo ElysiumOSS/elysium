@@ -15,8 +15,9 @@
  */
 
 /**
- * The security headers src/middleware.ts sets on everything the server renders (and on every
- * `astro dev` response).
+ * The security headers every response carries. src/middleware.ts sets them on everything the
+ * server renders (and on every page `astro dev` serves); astro.config.mjs writes the same values
+ * into .vercel/output/config.json for the files Vercel serves without the function.
  *
  * script-src is only 'self': the pages have no inline scripts (Astro is told not to inline its
  * bundled scripts, and PostHog's snippet is a bundled module). Analytics and error reports go

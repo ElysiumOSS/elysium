@@ -18,7 +18,8 @@ import { defineMiddleware } from "astro:middleware";
 import { SECURITY_HEADERS } from "@/lib/security-headers";
 
 /**
- * Sets the security headers on every response the server renders.
+ * Sets the security headers on every response the server renders. Files Vercel serves without the
+ * function get the same headers from .vercel/output/config.json (see astro.config.mjs).
  */
 export const onRequest = defineMiddleware(async (_, next) => {
 	const response = await next();
