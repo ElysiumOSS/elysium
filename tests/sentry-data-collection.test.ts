@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 
 const root = new URL("../", import.meta.url);
 const CONFIGS = ["sentry.client.config.js", "sentry.server.config.js"];
@@ -48,12 +49,16 @@ describe("Sentry data collection", () => {
 
 	test("no source file sets sendDefaultPii, which Sentry.init would silently ignore", async () => {
 		const offenders: string[] = [];
+		const scanned: string[] = [];
 		for (const pattern of ["*.{js,mjs,cjs,ts}", "src/**/*.{js,mjs,cjs,ts,astro}"]) {
-			for await (const file of new Bun.Glob(pattern).scan({ cwd: root.pathname })) {
+			for await (const file of new Bun.Glob(pattern).scan({ cwd: fileURLToPath(root) })) {
+				scanned.push(file);
 				const source = await Bun.file(new URL(file, root)).text();
 				if (/sendDefaultPii\s*:/.test(source)) offenders.push(file);
 			}
 		}
+		// Both Sentry configs must be among the files read, or the check proves nothing.
+		expect(scanned).toEqual(expect.arrayContaining(CONFIGS));
 		expect(offenders).toEqual([]);
 	});
 });

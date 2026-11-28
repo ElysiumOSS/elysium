@@ -107,7 +107,7 @@ The headers reach responses in two ways, and no response gets them both ways:
 
   A path that is a static file never reaches the function, and the function's paths are never static files, so each header is sent once.
 
-In `astro dev` the console shows no CSP errors. Astro's dev toolbar, which sets its config with an inline script, is turned off (`devToolbar` in `astro.config.mjs`), and Vercel Analytics, which loads a debug script from `va.vercel-scripts.com` in development, is only on the page in production builds. Files from `public/` still don't get the headers in `astro dev`.
+In `astro dev` the site's pages show no CSP errors in the console (checked in Chromium). Astro's dev toolbar, which sets its config with an inline script, is turned off (`devToolbar` in `astro.config.mjs`), and Vercel Analytics, which loads a debug script from `va.vercel-scripts.com` in development, is only on the page in production builds. Files from `public/` still don't get the headers in `astro dev`.
 
 ## Observability
 
@@ -150,7 +150,7 @@ bun run build    # writes dist/ and .vercel/output/
 
 `bun run preview` (`astro preview`) does not work: the Vercel adapter does not support the preview command for server output. Check production builds on a Vercel deployment instead.
 
-The tests cover the GitHub fetch and title casing, Open Graph image selection, the rules of both proxies, the SEO helpers, the health and version routes, the service worker kill switch, the footer's License link, a rule of one `<style>` block per component, the security headers and Content-Security-Policy (including that no `.astro` file has an inline script, that PostHog doesn't record sessions, and that `astro dev` runs without the dev toolbar and without Vercel Analytics), Sentry's data collection setting, and the static-file header routes. After `bun run build`, `tests/build-output.test.ts` also checks that the built HTML has no inline script and that `.vercel/output/config.json` gives every static file and the 404 page the headers; it is skipped when there is no build, and it reads whatever build is there, so rebuild after changing the source. There is no lint or type-check script; `astro check` needs `@astrojs/check` and `typescript`, which are not dependencies.
+The tests cover the GitHub fetch and title casing, Open Graph image selection, the rules of both proxies, the SEO helpers, the health and version routes, the service worker kill switch, the footer's License link, a rule of one `<style>` block per component, the security headers and Content-Security-Policy (including that no `.astro` file has an inline script, that PostHog doesn't record sessions, and that the dev toolbar is turned off and Vercel Analytics is only rendered in production builds), Sentry's data collection setting, and the static-file header routes. After `bun run build`, `tests/build-output.test.ts` also checks that the built HTML has no inline script and that `.vercel/output/config.json` gives every static file and the 404 page the headers; it is skipped when there is no build, and it reads whatever build is there, so rebuild after changing the source. There is no lint or type-check script; `astro check` needs `@astrojs/check` and `typescript`, which are not dependencies.
 
 ## Deployment
 
