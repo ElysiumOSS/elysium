@@ -15,35 +15,16 @@
  */
 
 import { defineMiddleware } from "astro:middleware";
+import { SECURITY_HEADERS } from "@/lib/security-headers";
 
 /**
- * Astro middleware to set security headers
- * These headers should be set via HTTP, not meta tags
+ * Sets the security headers on every response the server renders. Files Vercel serves without the
+ * function get the same headers from .vercel/output/config.json (see astro.config.mjs).
  */
 export const onRequest = defineMiddleware(async (_, next) => {
 	const response = await next();
-
-	// Set security headers via HTTP
-	response.headers.set("X-Frame-Options", "DENY");
-	response.headers.set("X-Content-Type-Options", "nosniff");
-	response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-	response.headers.set(
-		"Permissions-Policy",
-		"geolocation=(), microphone=(), camera=()",
-	);
-
-	// Set CSP header via HTTP (more secure than meta tag)
-	response.headers.set(
-		"Content-Security-Policy",
-		"default-src 'self'; " +
-			"script-src 'self' 'unsafe-inline' blob: https://us.i.posthog.com https://us-assets.i.posthog.com https://app.posthog.com; " +
-			"style-src 'self' 'unsafe-inline'; " +
-			"img-src 'self' data: blob: https: http:; " +
-			"font-src 'self' data:; " +
-			"connect-src 'self' https://us.i.posthog.com https://app.posthog.com https://*.ingest.us.sentry.io https://*.ingest.sentry.io; " +
-			"worker-src 'self' blob:; " +
-			"child-src blob:;",
-	);
-
+	for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+		response.headers.set(name, value);
+	}
 	return response;
 });

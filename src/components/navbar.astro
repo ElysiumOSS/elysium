@@ -16,7 +16,7 @@
 <nav class="navbar" id="main-navbar">
   <div class="nav-container">
     <a href="/" class="nav-brand">
-      <img src="/assets/images/logo.png" alt="Elysium Logo" class="nav-logo" />
+      <img src="/assets/images/logo-nav.webp" alt="Elysium Logo" class="nav-logo" width="55" height="48" />
       <span>Elysium</span>
     </a>
 
@@ -51,6 +51,7 @@
     left: 50%;
     right: auto;
     transform: translateX(-50%);
+    width: max-content;
     max-width: 900px;
     padding: 0.75rem 1.5rem;
     background: rgba(15, 10, 26, 0.85);
@@ -66,6 +67,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 1.5rem;
     max-width: 1400px;
     margin: 0 auto;
   }
@@ -183,6 +185,10 @@
       padding: 0.75rem 1.25rem;
     }
 
+    .nav-container {
+      gap: 1rem;
+    }
+
     .nav-links {
       gap: 1rem;
     }
@@ -209,7 +215,20 @@
     }
   }
 
+  /* About and Support stay in the header on phones; smaller type and gaps make room for them. */
   @media (max-width: 480px) {
+    .navbar {
+      padding: 1rem;
+    }
+
+    .navbar.scrolled {
+      padding: 0.6rem 1rem;
+    }
+
+    .nav-container {
+      gap: 0.75rem;
+    }
+
     .nav-brand {
       font-size: 1rem;
     }
@@ -226,8 +245,21 @@
       gap: 0.5rem;
     }
 
-    .nav-link:not(.nav-link-cta) {
-      display: none;
+    .nav-link,
+    .navbar.scrolled .nav-link {
+      font-size: 0.8rem;
+    }
+
+    .nav-link-cta,
+    .navbar.scrolled .nav-link-cta {
+      padding: 0.35rem 0.75rem;
+    }
+  }
+
+  @media (max-width: 360px) {
+    .navbar.scrolled {
+      max-width: calc(100% - 1rem);
+      padding: 0.6rem 0.85rem;
     }
   }
 </style>
@@ -237,7 +269,6 @@
     const navbar = document.getElementById("main-navbar");
     if (!navbar) return;
 
-    let lastScroll = 0;
     const scrollThreshold = 100;
 
     function handleScroll() {
@@ -248,8 +279,6 @@
       } else {
         navbar && navbar.classList.remove("scrolled");
       }
-
-      lastScroll = currentScroll;
     }
 
     let ticking = false;

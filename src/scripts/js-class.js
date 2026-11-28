@@ -14,18 +14,7 @@
  * limitations under the License.
  */
 
-/**
- * Returns the base URL for the application.
- * @returns {string} The base URL.
- */
-export const getURL = (): string => {
-	// In a real application, this would be dynamically determined based on environment
-	return "http://localhost:4321";
-};
-
-/**
- * Stringifies an object with 2-space indentation.
- * @param {object} o - The object to stringify.
- * @returns {string} The pretty-printed JSON string.
- */
-export const Stringify = (o: object): string => JSON.stringify(o, null, 2);
+// Marks the page as scripted before first paint, so scroll-revealed content starts hidden only when
+// JavaScript runs. Loaded as a classic, render-blocking file from /_astro/ because the CSP allows no
+// inline scripts.
+document.documentElement.classList.add("js");

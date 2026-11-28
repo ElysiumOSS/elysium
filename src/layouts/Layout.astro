@@ -15,109 +15,49 @@
  * limitations under the License.
  */
 
-import * as S from "@effect/schema/Schema";
 import Analytics from "@vercel/analytics/astro";
 import { SEO } from "astro-seo";
+import Footer from "../components/footer.astro";
+import Navbar from "../components/navbar.astro";
 import PostHog from "../components/posthog-analytics.astro";
 import SmoothScroll from "../components/smooth-scroll.astro";
+import { ORGANIZATION_LOGO_PATH, seoProps } from "../lib/seo";
+import jsClassScript from "../scripts/js-class.js?url";
 import "../styles/global.css";
 
-const Props = S.Struct({
-  title: S.String,
-  description: S.String,
-  image: S.optional(S.String),
-  ogType: S.optional(S.String),
-});
+interface Props {
+  title: string;
+  description: string;
+  image?: string;
+  ogType?: string;
+  /** Keeps the page out of search results; see seoProps. */
+  noindex?: boolean;
+}
 
-const {
-  title,
-  description,
-  image = "/assets/images/og.jpg",
-  ogType = "website",
-} = Astro.props as S.Schema.Type<typeof Props>;
+const { title, description, image, ogType, noindex } = Astro.props;
 
-const canonicalURL = new URL(Astro.url.pathname, Astro.site);
-const socialImageURL = new URL(image, Astro.site).toString();
+const site = Astro.site ?? Astro.url;
+const logoURL = new URL(ORGANIZATION_LOGO_PATH, site).toString();
 ---
 
 <!doctype html>
-<html lang="en" data-theme="elysium">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
 
+    <!-- Scroll-revealed content starts hidden only under html.js, so it stays visible without JavaScript. -->
+    <script is:inline src={jsClassScript}></script>
+
     <SEO
-      title={title}
-      description={description}
-      canonical={canonicalURL.toString()}
-      openGraph={{
-        basic: {
-          title: title,
-          type: ogType,
-          image: socialImageURL,
-          url: canonicalURL.toString(),
-        },
-        optional: {
-          description: description,
-          siteName: "Elysium",
-          locale: "en_US",
-        },
-        image: {
-          url: socialImageURL,
-          alt: title,
-        },
-      }}
-      twitter={{
-        card: "summary_large_image",
-        site: "@ElysiumOSS",
-        creator: "@ElysiumOSS",
-        title: title,
-        description: description,
-        image: socialImageURL,
-        imageAlt: title,
-      }}
-      extend={{
-        meta: [
-          {
-            name: "viewport",
-            content: "width=device-width, initial-scale=1.0",
-          },
-          { name: "theme-color", content: "#8B5CF6" },
-          { name: "mobile-web-app-capable", content: "yes" },
-          { name: "apple-mobile-web-app-capable", content: "yes" },
-          {
-            name: "apple-mobile-web-app-status-bar-style",
-            content: "black-translucent",
-          },
-          { name: "apple-mobile-web-app-title", content: "Elysium" },
-          { name: "application-name", content: "Elysium" },
-          { name: "msapplication-TileColor", content: "#8B5CF6" },
-          { name: "msapplication-config", content: "/browserconfig.xml" },
-          {
-            name: "keywords",
-            content:
-              "elysium, open source, development tools, framework, OSS, purple theme, modern development",
-          },
-          { name: "author", content: "Elysium OSS" },
-          { name: "robots", content: "index, follow" },
-          { name: "language", content: "English" },
-          { name: "revisit-after", content: "7 days" },
-        ],
-        link: [
-          { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
-          {
-            rel: "icon",
-            type: "image/png",
-            sizes: "192x192",
-            href: "/assets/images/logo-192.png",
-          },
-          {
-            rel: "apple-touch-icon",
-            sizes: "180x180",
-            href: "/assets/images/logo-192.png",
-          },
-          { rel: "manifest", href: "/manifest.json" },
-        ],
-      }}
+      {...seoProps({
+        title,
+        description,
+        image,
+        ogType,
+        noindex,
+        pathname: Astro.url.pathname,
+        site,
+      })}
     />
 
     <!-- Structured Data (JSON-LD) -->
@@ -129,7 +69,7 @@ const socialImageURL = new URL(image, Astro.site).toString();
         name: "Elysium",
         description: description,
         url: "https://elysium.tools",
-        logo: "https://elysium.tools/favicon.ico",
+        logo: logoURL,
         sameAs: [
           "https://github.com/ElysiumOSS",
           "https://github.com/ElysiumOSS/elysium",
@@ -148,7 +88,8 @@ const socialImageURL = new URL(image, Astro.site).toString();
     />
 
     <!-- Vercel Analytics -->
-    <Analytics />
+    {/* Production builds only: in development it loads a debug script from va.vercel-scripts.com, which script-src 'self' blocks. */}
+    {import.meta.env.PROD && <Analytics />}
 
     <!-- PostHog Analytics -->
     <PostHog />
@@ -157,13 +98,18 @@ const socialImageURL = new URL(image, Astro.site).toString();
     <SmoothScroll />
   </head>
   <body>
+    <a href="#main" class="skip-link">Skip to content</a>
     <div class="background-effects">
       <div class="blob blob1"></div>
       <div class="blob blob2"></div>
       <div class="blob blob3"></div>
       <div class="grain"></div>
     </div>
-    <slot />
+    <Navbar />
+    <main id="main" tabindex="-1">
+      <slot />
+    </main>
+    <Footer />
   </body>
 </html>
 
@@ -172,6 +118,32 @@ const socialImageURL = new URL(image, Astro.site).toString();
     margin: 0;
     padding: 0;
     box-sizing: border-box;
+  }
+
+  .skip-link {
+    position: fixed;
+    top: 1rem;
+    left: 1rem;
+    z-index: 1001;
+    padding: 0.75rem 1.25rem;
+    border-radius: 100px;
+    background: #0f0a1a;
+    border: 1px solid rgba(167, 139, 250, 0.5);
+    color: #fff;
+    font-weight: 600;
+    text-decoration: none;
+    transform: translateY(calc(-100% - 2rem));
+  }
+
+  .skip-link:focus {
+    transform: none;
+    outline: 2px solid rgba(167, 139, 250, 0.8);
+    outline-offset: 3px;
+  }
+
+  /* #main takes focus from the skip link only so the next Tab starts inside it. */
+  #main:focus {
+    outline: none;
   }
 
   .background-effects {
@@ -233,6 +205,12 @@ const socialImageURL = new URL(image, Astro.site).toString();
       transparent 100%
     );
     animation: move-blob-3 35s ease-in-out infinite alternate;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .blob {
+      animation: none;
+    }
   }
 
   @keyframes move-blob-1 {
@@ -304,5 +282,3 @@ const socialImageURL = new URL(image, Astro.site).toString();
     cursor: pointer;
   }
 </style>
-
-<script is:inline src="/sw-register.js"></script>

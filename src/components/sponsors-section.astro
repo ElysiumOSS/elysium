@@ -57,7 +57,7 @@ const sponsorPlatforms = [
 <section class="sponsors" id="sponsors">
   <div class="container">
     <div class="section-header" data-scroll-animate="fade-up">
-      <h2>Support the Vision</h2>
+      <h1>Support the Vision</h1>
       <p class="section-subtitle">
         Help sustain the creation of open-source tools and libraries. Your
         support fuels continuous development and innovation.
@@ -174,11 +174,9 @@ const sponsorPlatforms = [
   .section-header {
     text-align: center;
     margin-bottom: 5rem;
-    opacity: 0;
-    transform: translateY(30px);
   }
 
-  .section-header h2 {
+  .section-header h1 {
     font-size: clamp(2.5rem, 5vw, 3.5rem);
     background: linear-gradient(
       135deg,
@@ -218,11 +216,10 @@ const sponsorPlatforms = [
     cursor: pointer;
     display: flex;
     flex-direction: column;
+    padding: 2rem;
     backdrop-filter: blur(20px) saturate(180%);
     text-decoration: none;
     transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
-    opacity: 0;
-    transform: translateY(40px);
   }
 
   .card-shine {
@@ -317,6 +314,7 @@ const sponsorPlatforms = [
     border-radius: 20px;
     color: hsl(var(--color-primary-hsl));
     margin-bottom: 1.75rem;
+    filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.3));
     transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
     box-shadow:
       0 10px 30px rgba(139, 92, 246, 0.25),
@@ -387,8 +385,10 @@ const sponsorPlatforms = [
   .sponsors-footer {
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 2rem;
     padding: 3rem;
+    text-align: center;
     background: linear-gradient(
       135deg,
       rgba(139, 92, 246, 0.1),
@@ -398,8 +398,6 @@ const sponsorPlatforms = [
     border-radius: 20px;
     position: relative;
     overflow: hidden;
-    opacity: 0;
-    transform: translateY(40px);
   }
 
   .sponsors-footer::before {
@@ -461,6 +459,7 @@ const sponsorPlatforms = [
     color: rgba(255, 255, 255, 0.7);
     font-size: 1.05rem;
     line-height: 1.7;
+    max-width: 700px;
     margin: 0;
   }
 
@@ -518,9 +517,42 @@ const sponsorPlatforms = [
     }
   }
 
+  /* Two columns from tablet width up, so the four cards form a 2x2 grid instead of 3 + 1. */
+  @media (min-width: 769px) {
+    .sponsors-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  @media (max-width: 768px) {
+    .sponsor-card {
+      padding: 1.5rem;
+    }
+  }
+
   @media (max-width: 480px) {
     .sponsors-grid {
       grid-template-columns: 1fr;
+    }
+  }
+
+  /* Hidden until Motion reveals it, only when that script can run and motion is welcome. */
+  @media (prefers-reduced-motion: no-preference) {
+    :global(html.js) .section-header {
+      opacity: 0;
+      transform: translateY(30px);
+    }
+
+    :global(html.js) .sponsor-card,
+    :global(html.js) .sponsors-footer {
+      opacity: 0;
+      transform: translateY(40px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .footer-icon {
+      animation: none;
     }
   }
 </style>
@@ -528,16 +560,21 @@ const sponsorPlatforms = [
 <script>
   import { animate, inView, stagger } from "motion";
 
+  // With reduced motion the CSS never hides these elements, so skip the fade-ins.
+  const reduceMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  ).matches;
+
   // Animate section header
   const header = document.querySelector(".sponsors .section-header");
-  if (header) {
+  if (!reduceMotion && header) {
     inView(
       header,
       () => {
-        animate(header as any, { opacity: 1, y: 0 }, {
+        animate(header, { opacity: 1, y: 0 }, {
           duration: 0.8,
-          easing: [0.22, 1, 0.36, 1],
-        } as any);
+          ease: [0.22, 1, 0.36, 1],
+        });
       },
       { amount: 0.3 }
     );
@@ -545,15 +582,15 @@ const sponsorPlatforms = [
 
   // Animate sponsor cards with stagger
   const cards = document.querySelectorAll(".sponsor-card");
-  if (cards.length > 0) {
+  if (!reduceMotion && cards.length > 0) {
     inView(
       ".sponsors-grid",
       () => {
-        animate(Array.from(cards) as any, { opacity: 1, y: 0 }, {
+        animate(cards, { opacity: 1, y: 0 }, {
           duration: 0.6,
           delay: stagger(0.1),
-          easing: [0.22, 1, 0.36, 1],
-        } as any);
+          ease: [0.22, 1, 0.36, 1],
+        });
       },
       { amount: 0.2 }
     );
@@ -561,224 +598,17 @@ const sponsorPlatforms = [
 
   // Animate footer
   const footer = document.querySelector(".sponsors-footer");
-  if (footer) {
+  if (!reduceMotion && footer) {
     inView(
       footer,
       () => {
-        animate(footer as any, { opacity: 1, y: 0 }, {
+        animate(footer, { opacity: 1, y: 0 }, {
           duration: 0.8,
           delay: 0.4,
-          easing: [0.22, 1, 0.36, 1],
-        } as any);
+          ease: [0.22, 1, 0.36, 1],
+        });
       },
       { amount: 0.3 }
     );
   }
 </script>
-
-<style>
-  .sponsors {
-    padding: 6rem 1rem;
-    background: linear-gradient(
-      180deg,
-      rgba(15, 10, 26, 0.3) 0%,
-      rgba(15, 10, 26, 0.6) 100%
-    );
-    backdrop-filter: blur(10px);
-    border-top: 1px solid rgba(167, 139, 250, 0.1);
-    position: relative;
-  }
-
-  .container {
-    max-width: 1200px;
-    margin: 0 auto;
-  }
-
-  .section-header {
-    text-align: center;
-    margin-bottom: 4rem;
-  }
-
-  .section-header h2 {
-    font-size: clamp(2.5rem, 5vw, 3.5rem);
-    color: var(--color-primary);
-    margin-bottom: 1rem;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    background: linear-gradient(
-      135deg,
-      var(--color-primary),
-      var(--color-secondary)
-    );
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-  }
-
-  .section-subtitle {
-    color: var(--color-text-muted);
-    font-size: 1.1rem;
-    line-height: 1.7;
-    max-width: 600px;
-    margin: 0 auto;
-  }
-
-  .sponsors-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 2rem;
-    margin-bottom: 3rem;
-  }
-
-  .sponsor-card {
-    position: relative;
-    background: rgba(15, 10, 26, 0.6);
-    border: 1px solid rgba(167, 139, 250, 0.2);
-    border-radius: 1rem;
-    padding: 2rem;
-    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-    overflow: hidden;
-    cursor: pointer;
-    display: flex;
-    flex-direction: column;
-    backdrop-filter: blur(20px);
-    text-decoration: none;
-  }
-
-  .card-glow {
-    position: absolute;
-    top: -50%;
-    left: -50%;
-    width: 200%;
-    height: 200%;
-    background: radial-gradient(
-      circle,
-      rgba(168, 85, 247, 0.3) 0%,
-      rgba(236, 72, 153, 0.2) 50%,
-      transparent 70%
-    );
-    opacity: 0;
-    transition: opacity 0.4s ease;
-    pointer-events: none;
-  }
-
-  .sponsor-card:hover {
-    transform: translateY(-8px) scale(1.02);
-    border-color: var(--color-primary);
-    box-shadow: 0 20px 40px rgba(167, 139, 250, 0.3);
-  }
-
-  .sponsor-card:hover .card-glow {
-    opacity: 1;
-  }
-
-  .card-inner {
-    position: relative;
-    z-index: 1;
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-  }
-
-  .sponsor-icon {
-    font-size: 3rem;
-    margin-bottom: 1.5rem;
-    filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.3));
-  }
-
-  .sponsor-content {
-    flex-grow: 1;
-  }
-
-  .sponsor-card h3 {
-    font-size: 1.5rem;
-    color: var(--color-text);
-    margin-bottom: 0.5rem;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-  }
-
-  .sponsor-username {
-    color: var(--color-primary);
-    font-size: 0.95rem;
-    margin-bottom: 1rem;
-    font-family: "Courier New", monospace;
-    font-weight: 500;
-  }
-
-  .sponsor-description {
-    color: var(--color-text-muted);
-    font-size: 0.95rem;
-    line-height: 1.6;
-    margin-bottom: 1.5rem;
-  }
-
-  .sponsor-arrow {
-    color: var(--color-primary);
-    opacity: 0.6;
-    transition: all 0.3s ease;
-    align-self: flex-end;
-  }
-
-  .sponsor-card:hover .sponsor-arrow {
-    opacity: 1;
-    transform: translateX(6px);
-  }
-
-  .sponsors-footer {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 1rem;
-    text-align: center;
-    padding: 2rem;
-    background: rgba(167, 139, 250, 0.05);
-    border: 1px solid rgba(167, 139, 250, 0.1);
-    border-radius: 0.75rem;
-  }
-
-  .heart-icon {
-    flex-shrink: 0;
-    stroke: var(--color-primary);
-  }
-
-  .sponsors-footer p {
-    color: var(--color-text-muted);
-    font-size: 1rem;
-    line-height: 1.7;
-    max-width: 700px;
-    margin: 0;
-  }
-
-  @media (max-width: 768px) {
-    .sponsors {
-      padding: 4rem 1rem;
-    }
-
-    .section-header {
-      margin-bottom: 3rem;
-    }
-
-    .sponsors-grid {
-      grid-template-columns: 1fr;
-      gap: 1.5rem;
-    }
-
-    .sponsor-card {
-      padding: 1.5rem;
-    }
-
-    .sponsor-icon {
-      font-size: 2.5rem;
-    }
-
-    .sponsor-card h3 {
-      font-size: 1.3rem;
-    }
-
-    .sponsors-footer {
-      flex-direction: column;
-      padding: 1.5rem;
-    }
-  }
-</style>

@@ -15,24 +15,36 @@
  * limitations under the License.
  */
 
-import Footer from "@/components/footer.astro";
-import Navbar from "@/components/navbar.astro";
 import ProjectGrid from "@/components/project-grid.astro";
 import Layout from "@/layouts/Layout.astro";
+import { getElysiumRepos } from "@/lib/github";
+
+// Fetched here, not in ProjectGrid, because headers can't change once the <head> has streamed.
+const repos = await getElysiumRepos();
+
+// Vercel's CDN keeps the rendered page for 10 minutes, then serves that copy while one background
+// render refreshes it, so GitHub's API (60 calls an hour without a token) sees about one call per
+// CDN region every 10 minutes instead of one per visit. Browsers always revalidate with the CDN,
+// so nobody keeps a stale copy after a deploy. If GitHub failed (empty list), the fallback is
+// cached for one minute only, so it doesn't stand in for the project list for long.
+Astro.response.headers.set(
+  "Vercel-CDN-Cache-Control",
+  repos.length > 0 ? "max-age=600, stale-while-revalidate=86400" : "max-age=60",
+);
+Astro.response.headers.set("Cache-Control", "public, max-age=0, must-revalidate");
 ---
 
 <Layout
   title="Elysium"
   description="Elysium is a modern open-source development framework and toolkit. A sacred realm for creation, exploration, and continuous development. Built by the community, for the community. Join us on GitHub."
 >
-  <Navbar />
-
   <!-- Hero Section -->
   <section class="hero">
     <div class="hero-container">
       <div class="hero-content">
         <h1 class="hero-title">
-          <span class="hero-title-main">Building the Future</span>
+          {/* The space keeps the heading's text from reading "FutureOne"; the flex column hides it. */}
+          <span class="hero-title-main">Building the Future</span>{" "}
           <span class="hero-title-sub">One Project at a Time</span>
         </h1>
         <p class="hero-description">
@@ -73,8 +85,7 @@ import Layout from "@/layouts/Layout.astro";
     </div>
   </section>
 
-  <ProjectGrid />
-  <Footer />
+  <ProjectGrid repos={repos} />
 </Layout>
 
 <style>
@@ -272,6 +283,12 @@ import Layout from "@/layouts/Layout.astro";
     }
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    .visual-orb {
+      animation: none;
+    }
+  }
+
   @media (max-width: 968px) {
     .hero {
       min-height: auto;
@@ -336,23 +353,3 @@ import Layout from "@/layouts/Layout.astro";
     }
   }
 </style>
-
-<script>
-  import * as Sentry from "@sentry/astro";
-
-  function handleClick() {
-    // Send a log before throwing the error
-    Sentry.logger.info(
-      Sentry.logger.fmt`User ${"sentry-test"} triggered test error button`,
-      {
-        action: "test_error_button_click",
-      }
-    );
-    throw new Error("This is a test error from Elysium");
-  }
-
-  const button = document.querySelector("#sentry-test-button");
-  if (button) {
-    button.addEventListener("click", handleClick);
-  }
-</script>

@@ -34,19 +34,12 @@ export const HEAD: APIRoute = () => {
 	});
 };
 
+// A 204 must not have a body: Node's Response constructor throws on one, which turned OPTIONS into a 500.
 export const OPTIONS: APIRoute = () => {
-	return new Response(
-		JSON.stringify({
-			message: "CORS preflight response",
-			status: 204,
-			allow: "GET,OPTIONS,HEAD",
-		}),
-		{
-			status: 204,
-			headers: {
-				"Content-Type": "application/json",
-				"Allow": "GET,OPTIONS,HEAD",
-			},
-		}
-	);
+	return new Response(null, {
+		status: 204,
+		headers: {
+			Allow: "GET, HEAD, OPTIONS",
+		},
+	});
 };

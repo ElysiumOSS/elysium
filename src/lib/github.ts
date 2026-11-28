@@ -18,6 +18,14 @@ import type { Project } from "@/core/types/project";
 
 const EXCLUDED_REPOS = new Set(["package-template", ".github"]);
 
+const REPOS_URL = "https://api.github.com/orgs/ElysiumOSS/repos?per_page=100&type=public&sort=updated";
+
+/** Milliseconds to wait for GitHub before rendering without the project list. */
+const FETCH_TIMEOUT_MS = 5000;
+
+/** Slug words shown upper-case in titles ("ui-capture" -> "UI Capture"). */
+const ACRONYMS = new Set(["ui", "ai", "osint", "api", "cli", "oss", "sdk", "pr", "js", "ts", "ml", "llm"]);
+
 interface GitHubRepo {
   name: string;
   description: string | null;
@@ -27,31 +35,56 @@ interface GitHubRepo {
   created_at: string;
 }
 
-function toTitleCase(slug: string): string {
+export function toTitleCase(slug: string): string {
   return slug
     .split("-")
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .map((word) => (ACRONYMS.has(word.toLowerCase()) ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1)))
     .join(" ");
 }
 
+/**
+ * Headers for the GitHub API. Calls are unauthenticated (60 an hour per IP) unless a token is
+ * given, which raises the limit to 5,000 an hour.
+ */
+export function githubHeaders(token: string | undefined): Record<string, string> {
+  const trimmed = token?.trim();
+  return {
+    Accept: "application/vnd.github+json",
+    ...(trimmed ? { Authorization: `Bearer ${trimmed}` } : {}),
+  };
+}
+
+function isRepo(value: unknown): value is GitHubRepo {
+  if (typeof value !== "object" || value === null) return false;
+  const repo = value as Record<string, unknown>;
+  return typeof repo.name === "string" && typeof repo.html_url === "string";
+}
+
+/**
+ * The ElysiumOSS public repos as projects. Never throws: on a GitHub error, rate limit, timeout or
+ * unexpected response it logs and returns an empty list, so the home page still renders.
+ */
 export async function getElysiumRepos(): Promise<Omit<Project, "imageUrl">[]> {
   try {
-    const response = await fetch(
-      "https://api.github.com/orgs/ElysiumOSS/repos?per_page=100&type=public&sort=updated",
-      { headers: { Accept: "application/vnd.github+json" } }
-    );
+    // Read at request time; import.meta.env would inline the token into the server bundle at build.
+    const response = await fetch(REPOS_URL, {
+      headers: githubHeaders(process.env.GITHUB_TOKEN),
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
 
     if (!response.ok) {
-      throw new Error(`GitHub API error: ${response.status} ${response.statusText}`);
+      console.error(`Failed to fetch ElysiumOSS repos: GitHub API error ${response.status} ${response.statusText}`);
+      return [];
     }
 
     const data: unknown = await response.json();
     if (!Array.isArray(data)) {
-      throw new Error("GitHub API returned unexpected response shape");
+      console.error("Failed to fetch ElysiumOSS repos: GitHub API returned an unexpected response shape");
+      return [];
     }
-    const repos = data as GitHubRepo[];
 
-    return repos
+    return data
+      .filter(isRepo)
       .filter((repo) => !EXCLUDED_REPOS.has(repo.name))
       .map((repo) => ({
         id: repo.name,
@@ -62,6 +95,7 @@ export async function getElysiumRepos(): Promise<Omit<Project, "imageUrl">[]> {
         year: new Date(repo.created_at).getFullYear().toString(),
       }));
   } catch (error) {
-    throw new Error(`Failed to fetch ElysiumOSS repos: ${error instanceof Error ? error.message : String(error)}`);
+    console.error("Failed to fetch ElysiumOSS repos:", error);
+    return [];
   }
 }

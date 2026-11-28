@@ -17,6 +17,7 @@
 // https://docs.sentry.io/platforms/javascript/guides/astro/
 
 import * as Sentry from "@sentry/astro";
+import { SENTRY_DATA_COLLECTION } from "./src/lib/sentry-data-collection.ts";
 
 const sentryDsn = import.meta.env.PUBLIC_SENTRY_DSN;
 const environment = import.meta.env.MODE || "development";
@@ -37,9 +38,9 @@ if (!sentryDsn) {
 		// Adjust the sample rate for traces based on environment
 		tracesSampleRate: environment === "production" ? 0.1 : 1.0, // 10% in production, 100% in development
 
-		// Adds request headers and IP for users, for more info visit:
-		// https://docs.sentry.io/platforms/javascript/guides/astro/configuration/options/#sendDefaultPii
-		sendDefaultPii: true,
+		// No IP address, cookies or request bodies: Sentry 11's replacement for turning sendDefaultPii
+		// off. See src/lib/sentry-data-collection.ts.
+		dataCollection: SENTRY_DATA_COLLECTION,
 
 		// Additional Sentry configuration options
 		environment: environment, // Set the environment

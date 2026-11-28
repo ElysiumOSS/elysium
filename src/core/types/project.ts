@@ -14,44 +14,40 @@
  * limitations under the License.
  */
 
-import * as S from "@effect/schema/Schema";
-
 /**
  * Represents a project.
  */
-export const Project = S.Struct({
+export interface Project {
 	/**
 	 * The unique identifier for the project.
 	 */
-	id: S.String,
+	readonly id: string;
 	/**
 	 * The title of the project.
 	 */
-	title: S.String,
+	readonly title: string;
 	/**
 	 * A brief description of the project.
 	 */
-	description: S.String,
+	readonly description: string;
 	/**
 	 * A list of tags associated with the project.
 	 */
-	tags: S.Array(S.String),
+	readonly tags: readonly string[];
 	/**
 	 * The URL to the project.
 	 */
-	link: S.String,
+	readonly link: string;
 	/**
 	 * The URL of the project's image.
 	 */
-	imageUrl: S.optional(S.String),
+	readonly imageUrl?: string;
 	/**
 	 * The year the project was created.
 	 */
-	year: S.optional(S.String),
+	readonly year?: string;
 	/**
 	 * The logo/icon for the project.
 	 */
-	logo: S.optional(S.String),
-});
-
-export type Project = S.Schema.Type<typeof Project>;
+	readonly logo?: string;
+}
