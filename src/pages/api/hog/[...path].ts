@@ -11,57 +11,41 @@
  * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
- * limitations under the License. *
+ * limitations under the License.
  */
 
 import type { APIRoute } from "astro";
+import {
+	forwardedRequestHeaders,
+	passedResponseHeaders,
+	posthogOrigins,
+	PROXIED_METHODS,
+	upstreamUrl,
+} from "@/lib/posthog-proxy";
 
-const PH_HOST = import.meta.env.PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com";
-const PH_ASSET_HOST = PH_HOST.replace(".i.posthog.com", "-assets.i.posthog.com");
+/** Same-origin PostHog proxy; the rules that keep it on PostHog live in @/lib/posthog-proxy. */
+const ORIGINS = posthogOrigins(import.meta.env.PUBLIC_POSTHOG_HOST);
 
 export const ALL: APIRoute = async ({ request, params }) => {
-	const path = params.path || "";
-	const isAsset = path.startsWith("static/");
+	if (!PROXIED_METHODS.has(request.method)) {
+		return new Response(null, { status: 405, headers: { Allow: [...PROXIED_METHODS].join(", ") } });
+	}
 
-	const upstreamHost = isAsset ? PH_ASSET_HOST : PH_HOST;
-	const upstreamUrl = new URL(path, upstreamHost);
-
-	// Append search parameters from the original request
-	const requestUrl = new URL(request.url);
-	upstreamUrl.search = requestUrl.search;
+	const target = upstreamUrl(params.path ?? "", new URL(request.url).search, ORIGINS);
+	if (!target) return new Response(null, { status: 400 });
 
 	try {
-		const body = (request.method === "POST" || request.method === "PUT") ? await request.arrayBuffer() : undefined;
-
-		const response = await fetch(upstreamUrl.toString(), {
+		const upstream = await fetch(target, {
 			method: request.method,
-			headers: request.headers,
-			body: body,
+			headers: forwardedRequestHeaders(request.headers),
+			body: request.method === "POST" ? await request.arrayBuffer() : undefined,
 			redirect: "manual",
 		});
-
-		// Create a new response with the fetched data, so we can modify headers
-		const newResponse = new Response(response.body, {
-			status: response.status,
-			statusText: response.statusText,
-			headers: response.headers,
-		});
-
-		// Remove content-encoding and content-length headers to avoid decoding errors
-		newResponse.headers.delete("content-encoding");
-		newResponse.headers.delete("content-length");
-
-		// Set CORS headers to allow cross-origin requests
-		newResponse.headers.set("Access-Control-Allow-Origin", "*");
-		newResponse.headers.set(
-			"Access-Control-Allow-Methods",
-			"GET, POST, OPTIONS",
-		);
-		newResponse.headers.set("Access-Control-Allow-Headers", "Content-Type");
-
-		return newResponse;
+		const headers = passedResponseHeaders(upstream.headers);
+		headers.set("X-Content-Type-Options", "nosniff");
+		return new Response(upstream.body, { status: upstream.status, headers });
 	} catch (error) {
 		console.error("Error proxying PostHog request:", error);
-		return new Response("Error proxying PostHog request", { status: 500 });
+		return new Response(null, { status: 502 });
 	}
 };

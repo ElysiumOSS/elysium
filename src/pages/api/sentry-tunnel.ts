@@ -15,38 +15,26 @@
  */
 
 import type { APIRoute } from "astro";
+import { parseDsn, tunnelResponseHeaders, tunnelTarget } from "@/lib/sentry-tunnel";
+
+/** This site's own Sentry project; envelopes for anything else are refused. */
+const ALLOWED = parseDsn(import.meta.env.PUBLIC_SENTRY_DSN);
 
 export const POST: APIRoute = async ({ request }) => {
+	const envelope = new Uint8Array(await request.arrayBuffer());
+	const target = tunnelTarget(envelope, ALLOWED);
+	if (!target) return new Response(null, { status: 400 });
+
 	try {
-		const envelope = await request.text();
-		const [header] = envelope.split("\n");
-		const { dsn } = JSON.parse(header);
-
-		if (!dsn) {
-			return new Response("No DSN found in Sentry envelope header", {
-				status: 400,
-			});
-		}
-
-		const { host, pathname } = new URL(dsn);
-		const projectId = pathname.substring(1);
-		const upstreamUrl = `https://${host}/api/${projectId}/envelope/`;
-
-		const response = await fetch(upstreamUrl, {
+		const upstream = await fetch(target, {
 			method: "POST",
-			headers: {
-				"Content-Type": "application/x-sentry-envelope",
-			},
+			headers: { "Content-Type": "application/x-sentry-envelope" },
 			body: envelope,
+			redirect: "manual",
 		});
-
-		return new Response(response.body, {
-			status: response.status,
-			statusText: response.statusText,
-			headers: response.headers,
-		});
+		return new Response(null, { status: upstream.status, headers: tunnelResponseHeaders(upstream.headers) });
 	} catch (error) {
 		console.error("Error tunneling Sentry request:", error);
-		return new Response("Error tunneling Sentry request", { status: 500 });
+		return new Response(null, { status: 502 });
 	}
 };
