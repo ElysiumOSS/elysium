@@ -13,11 +13,11 @@ The site is built with Astro, rendered on request by a Vercel function, and uses
 | `/support` | `src/pages/support.astro` | The four sponsor platforms listed under [Support](#support) |
 | any other path | `src/pages/404.astro` | "Page not found", built once at build time, served with status 404 and marked `noindex` |
 
-Every page uses `src/layouts/Layout.astro`: a navbar (About, Support, GitHub), a footer (About, Support, License), a skip link, meta, Open Graph and Twitter tags from `astro-seo`, Organization JSON-LD, and the analytics scripts. Canonical URLs have no trailing slash, and the sitemap (`/sitemap-index.xml`, named in `public/robots.txt`) lists pages in the same form.
+Every page uses `src/layouts/Layout.astro`: a navbar (About, Support, GitHub), a footer (About, Support, License), a skip link, meta, Open Graph and Twitter tags from `astro-seo` (the 404 page gets no canonical link or Open Graph tags), Organization JSON-LD, and the analytics scripts. Canonical URLs have no trailing slash, and the sitemap (`/sitemap-index.xml`, named in `public/robots.txt`) lists pages in the same form.
 
 ## Stack
 
-Everything here is in `package.json`:
+The main dependencies, all from `package.json`:
 
 - `astro` 7 with `output: "server"` and the `@astrojs/vercel` adapter
 - `tailwindcss` 4 through `@tailwindcss/vite`, imported in `src/styles/global.css`; most styling is plain CSS in each component's `<style>` block
@@ -39,7 +39,7 @@ TypeScript uses Astro's `strict` preset, with `@/*` mapped to `src/*`.
 - If GitHub returns an error, rate-limits the call, times out or sends an unexpected response, the function logs it and returns an empty list. The page still renders, and the grid shows a link to the organization on GitHub instead of cards.
 - Without `GITHUB_TOKEN` the call is unauthenticated, which GitHub limits to 60 requests an hour per IP. With it, the call sends `Authorization: Bearer <token>`, which raises the limit to 5,000 an hour. The token is read from `process.env` on each request, so it is never inlined into the build.
 
-`src/components/project-grid.astro` then fetches each repository's GitHub page with `open-graph-scraper` (5 second timeout) and uses its first https `og:image`, or `https://placehold.co/1200x630` if there is none. Each card shows the image, title, year and description, and links to the repository.
+`src/components/project-grid.astro` then fetches each repository's GitHub page with `open-graph-scraper` (5 second timeout) and uses its first `og:image` if that is an https URL; otherwise, or if the page can't be fetched, it uses `https://placehold.co/1200x630`. Each card shows the image, title, year and description, and links to the repository.
 
 The home page sets its own cache headers:
 
@@ -68,7 +68,7 @@ Both proxies return 502 if the upstream request fails.
 
 ## Security headers
 
-`src/middleware.ts` adds these headers to every response the server renders, pages and API routes alike:
+`src/middleware.ts` adds these headers to every response the server renders, pages and API routes alike. Files Vercel serves straight from `.vercel/output/static` (the prebuilt `404.html`, `/_astro/*` and everything from `public/`) skip the middleware and do not get them:
 
 - `X-Frame-Options: DENY`
 - `X-Content-Type-Options: nosniff`
@@ -91,7 +91,7 @@ child-src blob:;
 
 Sentry and PostHog are off unless their environment variables are set:
 
-- **Sentry** (the `@sentry/astro` integration in `astro.config.mjs`, set up by `sentry.client.config.js` and `sentry.server.config.js`). Without `PUBLIC_SENTRY_DSN`, both files log a warning and skip `Sentry.init`. With it, the server and the browser report errors and traces (10% of traces in production). The browser also records session replays (1% of sessions in production, and every session with an error) and sends everything through `/api/sentry-tunnel`. `sendDefaultPii` is on. Releases are named `elysium@<PUBLIC_APP_VERSION>`. With `SENTRY_AUTH_TOKEN` set, the build also uploads source maps and creates the release; without it the build only prints a warning.
+- **Sentry** (the `@sentry/astro` integration in `astro.config.mjs`, set up by `sentry.client.config.js` and `sentry.server.config.js`). Without `PUBLIC_SENTRY_DSN`, both files log a warning and skip `Sentry.init`. With it, the server and the browser report errors and traces (10% of traces in production). The browser also records session replays (1% of sessions in production, and every session with an error) and sends everything through `/api/sentry-tunnel`. `sendDefaultPii` is on. Events are tagged with the release `elysium@<PUBLIC_APP_VERSION>`. With `SENTRY_AUTH_TOKEN` set, the build also uploads source maps and creates a Sentry release, but it names that release from `SENTRY_RELEASE` or the commit SHA, not `elysium@<PUBLIC_APP_VERSION>`; without the token the build only prints a warning.
 - **PostHog** (`src/components/posthog-analytics.astro`). The snippet is rendered only when `PUBLIC_POSTHOG_KEY` is set. It sends to `/api/hog`, captures page views and page leaves, and creates person profiles only for identified users.
 - **Vercel Web Analytics** (`<Analytics />` in `src/layouts/Layout.astro`). It has no environment variable: the component is on every page, and Vercel collects data only if Web Analytics is turned on for the project.
 
@@ -108,12 +108,12 @@ None are required. With none set, the site runs with unauthenticated GitHub call
 | `PUBLIC_POSTHOG_KEY` | at build | Turns on PostHog |
 | `PUBLIC_POSTHOG_HOST` | at build | PostHog API host for the proxy; must be https on `posthog.com` or a subdomain, otherwise `https://us.i.posthog.com` is used |
 
-The `PUBLIC_*` values are read through `import.meta.env`, which is inlined at build time, so changing one needs a new build. `.env` and `.env.production` are ignored by git.
+The `PUBLIC_*` values are read through `import.meta.env`, which is inlined at build time, so changing one needs a new build. Every `.env*` file (`.env`, `.env.local`, `.env.production` and so on) is ignored by git.
 
 ## Prerequisites
 
-- Node.js 22.23.4 or later, the `engines` range of `astro` 7.4.13 (the version in `bun.lock`)
-- Bun. `bun.lock` is the only lockfile; no Bun version is pinned.
+- Node.js 22.23.4 or later, the `engines` range of `astro` 7.4.13 (the version in `bun.lock`). The Vercel function runs on the Node.js major that ran the build (22 or 24); building on another major, such as 26, prints a warning and targets Node.js 24.
+- Bun 1.2 or later (`bun.lock` is Bun's text lockfile). It is the only lockfile; no Bun version is pinned.
 
 ## Development
 
@@ -156,7 +156,7 @@ The site runs on Vercel. `bun run build` produces `.vercel/output/` with the sta
 │   ├── pages/                index, about, support, 404 and api/
 │   └── styles/global.css     Tailwind import, colour variables, base styles
 ├── tests/                    bun test files
-├── docs/                     the original design spec and plan for the project grid
+├── docs/                     the original (build-time) design spec and plan for the project grid
 └── LICENSE
 ```
 
