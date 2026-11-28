@@ -26,7 +26,7 @@ The main dependencies, all from `package.json`:
 - `astro-icon` with `@iconify-json/mdi` for the four icons on the Support page
 - `open-graph-scraper` to find each repository's social preview image
 - `sharp`, Astro's image service behind its built-in `/_image` route
-- `@sentry/astro` and `@vercel/analytics`; PostHog loads from its inline web snippet, not from an npm package
+- `@sentry/astro` and `@vercel/analytics`; PostHog loads from its web snippet (bundled from `src/scripts/posthog.js`), not from an npm package
 
 TypeScript uses Astro's `strict` preset, with `@/*` mapped to `src/*`.
 
@@ -68,31 +68,53 @@ Both proxies return 502 if the upstream request fails.
 
 ## Security headers
 
-`src/middleware.ts` adds these headers to every response the server renders, pages and API routes alike. Files Vercel serves straight from `.vercel/output/static` (the prebuilt `404.html`, `/_astro/*` and everything from `public/`) skip the middleware and do not get them:
+Every response carries these five headers, one copy of each. They are defined once, in `src/lib/security-headers.ts`:
 
 - `X-Frame-Options: DENY`
 - `X-Content-Type-Options: nosniff`
 - `Referrer-Policy: strict-origin-when-cross-origin`
 - `Permissions-Policy: geolocation=(), microphone=(), camera=()`
-- `Content-Security-Policy`:
+- `Content-Security-Policy`, sent on one line with `; ` between directives:
 
 ```text
-default-src 'self';
-script-src 'self' 'unsafe-inline' blob: https://us.i.posthog.com https://us-assets.i.posthog.com https://app.posthog.com;
-style-src 'self' 'unsafe-inline';
-img-src 'self' data: blob: https: http:;
-font-src 'self' data:;
-connect-src 'self' https://us.i.posthog.com https://app.posthog.com https://*.ingest.us.sentry.io https://*.ingest.sentry.io;
-worker-src 'self' blob:;
-child-src blob:;
+default-src 'self'
+script-src 'self'
+style-src 'self' 'unsafe-inline'
+img-src 'self' data: https:
+connect-src 'self'
+worker-src 'self' blob:
+object-src 'none'
+base-uri 'self'
+form-action 'self'
+frame-ancestors 'none'
 ```
+
+What the policy allows, and why:
+
+- `script-src 'self'`: no page has an inline script, so `'unsafe-inline'` isn't needed. Astro is told not to inline its bundled scripts (`vite.build.assetsInlineLimit` in `astro.config.mjs`), the `html.js` class is set by `src/scripts/js-class.js`, the PostHog snippet is a bundled module, and the Sentry integration no longer writes its release into each page (`release: { inject: false }`; both Sentry config files pass the release to `Sentry.init`). The Organization JSON-LD stays inline; it is a data block, which CSP does not govern. PostHog's library comes through `/api/hog` and the Vercel Analytics script from `/_vercel/insights`, both on this origin.
+- `connect-src 'self'`: PostHog (`/api/hog`), Sentry (`/api/sentry-tunnel`) and Vercel Analytics all send to this origin.
+- `worker-src 'self' blob:`: Sentry Replay compresses recordings in a worker it starts from a `blob:` URL.
+- `img-src 'self' data: https:`: project cards show each repository's https `og:image`, whatever its host, and the background grain is a `data:` SVG.
+- `style-src 'self' 'unsafe-inline'`: Astro inlines small stylesheets into the page.
+
+The headers reach responses in two ways, and no response gets them both ways:
+
+- **Rendered responses.** `src/middleware.ts` sets them on everything the function renders: the pages and the API routes. It also runs on every page `astro dev` serves.
+- **Static files.** Vercel serves the files in `.vercel/output/static` (the prebuilt `404.html`, `/_astro/*` and everything from `public/`) without running the function. For these, the `staticSecurityHeaders` integration in `astro.config.mjs` edits `.vercel/output/config.json` after the Vercel adapter has written it (rules in `src/lib/vercel-static-headers.ts`):
+  - it adds a header route that matches the exact URL path of each built file, split across several routes if one would pass Vercel's 4,096-character limit;
+  - it puts the same headers on the route that serves `404.html` for unmatched paths;
+  - it leaves the routes the function serves alone.
+
+  A path that is a static file never reaches the function, and the function's paths are never static files, so each header is sent once.
+
+In `astro dev`, files from `public/` don't get the headers, and the console shows two CSP errors that production doesn't have: Astro's dev toolbar sets its config with an inline script, and Vercel Analytics loads a debug script from `va.vercel-scripts.com` in development only.
 
 ## Observability
 
 Sentry and PostHog are off unless their environment variables are set:
 
-- **Sentry** (the `@sentry/astro` integration in `astro.config.mjs`, set up by `sentry.client.config.js` and `sentry.server.config.js`). Without `PUBLIC_SENTRY_DSN`, both files log a warning and skip `Sentry.init`. With it, the server and the browser report errors and traces (10% of traces in production). The browser also records session replays (1% of sessions in production, and every session with an error) and sends everything through `/api/sentry-tunnel`. `sendDefaultPii` is on. Events are tagged with the release `elysium@<PUBLIC_APP_VERSION>`. With `SENTRY_AUTH_TOKEN` set, the build also uploads source maps and creates a Sentry release, but it names that release from `SENTRY_RELEASE` or the commit SHA, not `elysium@<PUBLIC_APP_VERSION>`; without the token the build only prints a warning.
-- **PostHog** (`src/components/posthog-analytics.astro`). The snippet is rendered only when `PUBLIC_POSTHOG_KEY` is set. It sends to `/api/hog`, captures page views and page leaves, and creates person profiles only for identified users.
+- **Sentry** (the `@sentry/astro` integration in `astro.config.mjs`, set up by `sentry.client.config.js` and `sentry.server.config.js`). Without `PUBLIC_SENTRY_DSN`, both files log a warning and skip `Sentry.init`. With it, the server and the browser report errors and traces (10% of traces in production). The browser also records session replays (1% of sessions in production, and every session with an error) and sends everything through `/api/sentry-tunnel`. Sentry is the only session recorder; PostHog's is turned off. `sendDefaultPii` is on. Events are tagged with the release `elysium@<PUBLIC_APP_VERSION>`. With `SENTRY_AUTH_TOKEN` set, the build also uploads source maps and creates a Sentry release, but it names that release from `SENTRY_RELEASE` or the commit SHA, not `elysium@<PUBLIC_APP_VERSION>`; without the token the build only prints a warning.
+- **PostHog** (`src/components/posthog-analytics.astro`, which loads `src/scripts/posthog.js`). Astro bundles the snippet into a file under `/_astro/`, and it runs only if `PUBLIC_POSTHOG_KEY` was set at build time; without the key the file is empty. It loads PostHog's library and sends events through `/api/hog`, captures page views and page leaves, and creates person profiles only for identified users. Session recording is off (`disable_session_recording: true`), which overrides the PostHog project setting, so PostHog never loads its recorder.
 - **Vercel Web Analytics** (`<Analytics />` in `src/layouts/Layout.astro`). It has no environment variable: the component is on every page, and Vercel collects data only if Web Analytics is turned on for the project.
 
 ## Environment variables
@@ -128,11 +150,11 @@ bun run build    # writes dist/ and .vercel/output/
 
 `bun run preview` (`astro preview`) does not work: the Vercel adapter does not support the preview command for server output. Check production builds on a Vercel deployment instead.
 
-The tests cover the GitHub fetch and title casing, Open Graph image selection, the rules of both proxies, the SEO helpers, the health and version routes, the service worker kill switch, the footer's License link, and a rule of one `<style>` block per component. There is no lint or type-check script; `astro check` needs `@astrojs/check` and `typescript`, which are not dependencies.
+The tests cover the GitHub fetch and title casing, Open Graph image selection, the rules of both proxies, the SEO helpers, the health and version routes, the service worker kill switch, the footer's License link, a rule of one `<style>` block per component, the security headers and Content-Security-Policy (including that no `.astro` file has an inline script and that PostHog doesn't record sessions), and the static-file header routes. After `bun run build`, `tests/build-output.test.ts` also checks that the built HTML has no inline script and that `.vercel/output/config.json` gives every static file and the 404 page the headers; it is skipped when there is no build, and it reads whatever build is there, so rebuild after changing the source. There is no lint or type-check script; `astro check` needs `@astrojs/check` and `typescript`, which are not dependencies.
 
 ## Deployment
 
-The site runs on Vercel. `bun run build` produces `.vercel/output/` with the static files, a single function (`_render.func`) for every page and API route rendered on request, and a route config that serves `404.html` with status 404 for unmatched paths and caches `/_astro/*` files for a year. Set the environment variables in the Vercel project; the `PUBLIC_*` ones must be there when the build runs.
+The site runs on Vercel. `bun run build` produces `.vercel/output/` with the static files, a single function (`_render.func`) for every page and API route rendered on request, and a route config that serves `404.html` with status 404 for unmatched paths, caches `/_astro/*` files for a year, and sends the [security headers](#security-headers) with every static file and the 404 page. Set the environment variables in the Vercel project; the `PUBLIC_*` ones must be there when the build runs.
 
 ## Service worker
 
@@ -143,16 +165,18 @@ The site runs on Vercel. `bun run build` produces `.vercel/output/` with the sta
 ```text
 .
 ├── .github/FUNDING.yml       sponsor links
-├── astro.config.mjs          server output, Vercel adapter, sitemap, icons, Sentry
+├── astro.config.mjs          server output, Vercel adapter, sitemap, icons, Sentry, static-file headers
 ├── sentry.client.config.js   Sentry in the browser
 ├── sentry.server.config.js   Sentry on the server
 ├── public/                   images, favicons, manifest.json, robots.txt, browserconfig.xml, service-worker.js
 ├── src/
-│   ├── middleware.ts         security headers
+│   ├── middleware.ts         security headers on rendered responses
 │   ├── layouts/Layout.astro  shared page shell
 │   ├── components/           navbar, footer, project grid, About and Support sections, PostHog, smooth scroll
 │   ├── core/types/project.ts the Project type
-│   ├── lib/                  github.ts, ogs.ts, seo.ts, posthog-proxy.ts, sentry-tunnel.ts
+│   ├── lib/                  github.ts, ogs.ts, seo.ts, posthog-proxy.ts, sentry-tunnel.ts,
+│   │                         security-headers.ts, vercel-static-headers.ts
+│   ├── scripts/              js-class.js and posthog.js, loaded by every page as files
 │   ├── pages/                index, about, support, 404 and api/
 │   └── styles/global.css     Tailwind import, colour variables, base styles
 ├── tests/                    bun test files
