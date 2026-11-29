@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { getElysiumRepos, githubHeaders, toTitleCase } from "../src/lib/github";
+import { fetchElysiumRepos, getElysiumRepos, githubHeaders, REPO_CACHE, toTitleCase } from "../src/lib/github";
+import { PAGE_CACHE_SECONDS } from "../src/lib/page-cache";
 
 describe("toTitleCase", () => {
 	test("capitalises each word of a repo slug", () => {
@@ -36,7 +37,7 @@ describe("githubHeaders", () => {
 	});
 });
 
-describe("getElysiumRepos", () => {
+describe("fetchElysiumRepos", () => {
 	const realFetch = globalThis.fetch;
 	const realToken = process.env.GITHUB_TOKEN;
 	let errorSpy: ReturnType<typeof spyOn>;
@@ -73,7 +74,7 @@ describe("getElysiumRepos", () => {
 			Response.json([repo, { ...repo, name: ".github" }, { ...repo, name: "lead-osint", topics: [], description: null }]),
 		);
 
-		expect(await getElysiumRepos()).toEqual([
+		expect(await fetchElysiumRepos()).toEqual([
 			{
 				id: "ui-capture",
 				title: "UI Capture",
@@ -96,7 +97,7 @@ describe("getElysiumRepos", () => {
 	test("returns an empty list and logs when GitHub rate-limits", async () => {
 		stubFetch(async () => new Response("rate limited", { status: 403, statusText: "Forbidden" }));
 
-		expect(await getElysiumRepos()).toEqual([]);
+		expect(await fetchElysiumRepos()).toEqual([]);
 		expect(errorSpy).toHaveBeenCalled();
 	});
 
@@ -105,28 +106,28 @@ describe("getElysiumRepos", () => {
 			throw new TypeError("fetch failed");
 		});
 
-		expect(await getElysiumRepos()).toEqual([]);
+		expect(await fetchElysiumRepos()).toEqual([]);
 		expect(errorSpy).toHaveBeenCalled();
 	});
 
 	test("returns an empty list on an unexpected response shape", async () => {
 		stubFetch(async () => Response.json({ message: "Not Found" }));
-		expect(await getElysiumRepos()).toEqual([]);
+		expect(await fetchElysiumRepos()).toEqual([]);
 
 		stubFetch(async () => new Response("<html>", { status: 200 }));
-		expect(await getElysiumRepos()).toEqual([]);
+		expect(await fetchElysiumRepos()).toEqual([]);
 	});
 
 	test("skips malformed repo entries", async () => {
 		stubFetch(async () => Response.json([null, { name: 42 }, repo]));
 
-		expect((await getElysiumRepos()).map((project) => project.id)).toEqual(["ui-capture"]);
+		expect((await fetchElysiumRepos()).map((project) => project.id)).toEqual(["ui-capture"]);
 	});
 
 	test("calls GitHub unauthenticated by default", async () => {
 		const fetchMock = stubFetch(async () => Response.json([]));
 
-		await getElysiumRepos();
+		await fetchElysiumRepos();
 
 		const init = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
 		expect(init?.headers).toEqual({ Accept: "application/vnd.github+json" });
@@ -136,9 +137,39 @@ describe("getElysiumRepos", () => {
 		process.env.GITHUB_TOKEN = "ghp_example";
 		const fetchMock = stubFetch(async () => Response.json([]));
 
-		await getElysiumRepos();
+		await fetchElysiumRepos();
 
 		const init = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
 		expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer ghp_example");
+	});
+});
+
+describe("getElysiumRepos", () => {
+	const realFetch = globalThis.fetch;
+
+	afterEach(() => {
+		globalThis.fetch = realFetch;
+	});
+
+	test("answers repeated renders from one GitHub call", async () => {
+		const fetchMock = mock(async () =>
+			Response.json([{ name: "grepo", description: null, html_url: "https://github.com/ElysiumOSS/grepo", language: null, created_at: "2025-01-01T00:00:00Z" }]),
+		);
+		globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+		const first = await getElysiumRepos();
+		const second = await getElysiumRepos();
+
+		expect(second).toEqual(first);
+		expect(first.map((project) => project.id)).toEqual(["grepo"]);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+	});
+
+	test("caches a list as long as Vercel keeps the page, keeps it through a day of GitHub failures, and retries once a minute", () => {
+		expect(REPO_CACHE.freshMs).toBe(PAGE_CACHE_SECONDS * 1000);
+		expect(REPO_CACHE.staleMs).toBe(24 * 60 * 60 * 1000);
+		expect(REPO_CACHE.retryMs).toBe(60 * 1000);
+		expect(REPO_CACHE.isGood([])).toBe(false);
+		expect(REPO_CACHE.isGood([{ id: "grepo", title: "Grepo", description: "", tags: [], link: "https://github.com/ElysiumOSS/grepo", year: "2025" }])).toBe(true);
 	});
 });

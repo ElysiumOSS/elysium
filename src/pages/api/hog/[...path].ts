@@ -19,19 +19,25 @@ import {
 	forwardedRequestHeaders,
 	passedResponseHeaders,
 	posthogOrigins,
-	PROXIED_METHODS,
+	proxyAccess,
 	upstreamUrl,
 } from "@/lib/posthog-proxy";
 
 /** Same-origin PostHog proxy; the rules that keep it on PostHog live in @/lib/posthog-proxy. */
 const ORIGINS = posthogOrigins(import.meta.env.PUBLIC_POSTHOG_HOST);
 
-export const ALL: APIRoute = async ({ request, params }) => {
-	if (!PROXIED_METHODS.has(request.method)) {
-		return new Response(null, { status: 405, headers: { Allow: [...PROXIED_METHODS].join(", ") } });
-	}
+/** The project the site's own snippet uses; token-bearing paths must name it. */
+const PROJECT_KEY: string | undefined = import.meta.env.PUBLIC_POSTHOG_KEY;
 
-	const target = upstreamUrl(params.path ?? "", new URL(request.url).search, ORIGINS);
+export const ALL: APIRoute = async ({ request, params }) => {
+	const path = params.path ?? "";
+	const { search } = new URL(request.url);
+
+	const access = proxyAccess(path, request.method, search, PROJECT_KEY);
+	if (access.status === 404) return new Response(null, { status: 404 });
+	if (access.status === 405) return new Response(null, { status: 405, headers: { Allow: access.allow } });
+
+	const target = upstreamUrl(path, search, ORIGINS);
 	if (!target) return new Response(null, { status: 400 });
 
 	try {

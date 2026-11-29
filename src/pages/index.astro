@@ -18,19 +18,19 @@
 import ProjectGrid from "@/components/project-grid.astro";
 import Layout from "@/layouts/Layout.astro";
 import { getElysiumRepos } from "@/lib/github";
+import { homeCdnCacheControl } from "@/lib/page-cache";
 
 // Fetched here, not in ProjectGrid, because headers can't change once the <head> has streamed.
+// getElysiumRepos reuses this instance's last GitHub answer for 10 minutes.
 const repos = await getElysiumRepos();
 
-// Vercel's CDN keeps the rendered page for 10 minutes, then serves that copy while one background
-// render refreshes it, so GitHub's API (60 calls an hour without a token) sees about one call per
-// CDN region every 10 minutes instead of one per visit. Browsers always revalidate with the CDN,
-// so nobody keeps a stale copy after a deploy. If GitHub failed (empty list), the fallback is
-// cached for one minute only, so it doesn't stand in for the project list for long.
-Astro.response.headers.set(
-  "Vercel-CDN-Cache-Control",
-  repos.length > 0 ? "max-age=600, stale-while-revalidate=86400" : "max-age=60",
-);
+// Vercel keeps the rendered page for 10 minutes whatever query string a visitor adds (the adapter's
+// `isr` option, see @/lib/page-cache), then serves that copy while one background render refreshes
+// it, so GitHub's API (60 calls an hour without a token) sees about one call every 10 minutes
+// instead of one per visit. Browsers always revalidate with the CDN, so nobody keeps a stale copy
+// after a deploy. If GitHub failed (empty list), the fallback is cached for one minute only, so it
+// doesn't stand in for the project list for long.
+Astro.response.headers.set("Vercel-CDN-Cache-Control", homeCdnCacheControl(repos.length > 0));
 Astro.response.headers.set("Cache-Control", "public, max-age=0, must-revalidate");
 ---
 

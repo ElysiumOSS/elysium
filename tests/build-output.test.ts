@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
+import { PAGE_CACHE_SECONDS } from "../src/lib/page-cache";
 import { SECURITY_HEADERS } from "../src/lib/security-headers";
 import {
 	MAX_ROUTE_SRC_LENGTH,
@@ -14,6 +15,7 @@ const root = new URL("../", import.meta.url);
 const STATIC_DIRS = ["dist/client", ".vercel/output/static"].filter((dir) => existsSync(new URL(dir, root)));
 const VERCEL_CONFIG = new URL(".vercel/output/config.json", root);
 const VERCEL_STATIC = new URL(".vercel/output/static/", root);
+const ISR_PRERENDER_CONFIG = new URL(".vercel/output/functions/_isr.prerender-config.json", root);
 
 // The <script> types a browser runs (https://html.spec.whatwg.org/multipage/scripting.html#prepare-the-script-element).
 // Any other type, such as application/ld+json, is a data block that CSP does not govern.
@@ -138,6 +140,30 @@ describe.skipIf(routes.length === 0 || !existsSync(VERCEL_STATIC))("built Vercel
 	});
 
 	test("no route the function serves sets a header, so the middleware's are the only copy", () => {
-		expect(routes.filter((route) => route.dest === "_render" && route.headers)).toEqual([]);
+		const servedByFunction = (route: VercelRoute) => route.dest === "_render" || route.dest?.startsWith("/_isr?");
+		expect(routes.filter((route) => servedByFunction(route) && route.headers)).toEqual([]);
+	});
+
+	test("pages go through the ISR function and API routes never do", () => {
+		const destFor = (path: string) =>
+			routes
+				.slice(filesystem + 1)
+				.find((route) => !route.continue && route.src !== undefined && new RegExp(route.src).test(path))?.dest;
+		for (const path of ["/", "/about", "/support"]) {
+			expect({ path, isr: destFor(path)?.startsWith("/_isr?") }).toEqual({ path, isr: true });
+		}
+		for (const path of ["/api/hog/e", "/api/hog/static/array.js", "/api/sentry-tunnel", "/api/health", "/api/version"]) {
+			expect({ path, dest: destFor(path) }).toEqual({ path, dest: "_render" });
+		}
+	});
+});
+
+describe.skipIf(!existsSync(ISR_PRERENDER_CONFIG))("built ISR function", () => {
+	test("keeps pages for PAGE_CACHE_SECONDS and leaves visitors' query strings out of the cache key", async () => {
+		const config: { expiration?: unknown; allowQuery?: unknown; passQuery?: unknown } = await Bun.file(ISR_PRERENDER_CONFIG).json();
+		expect(config.expiration).toBe(PAGE_CACHE_SECONDS);
+		// An array (not undefined) means only these parameters are part of the key; they are the
+		// adapter's own routing parameters, which its route rewrite always sets.
+		expect(config.allowQuery).toEqual(["x_astro_path", "x_astro_path_token"]);
 	});
 });

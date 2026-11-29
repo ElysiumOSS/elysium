@@ -16,11 +16,12 @@
 
 /**
  * Open Graph images for the project grid. The grid renders on the server, so it calls
- * {@link ogImageFor} directly with each repo's GitHub URL; there is no public endpoint that
+ * {@link cachedOgImageFor} directly with each repo's GitHub URL; there is no public endpoint that
  * fetches caller-chosen URLs.
  */
 
 import ogs from "open-graph-scraper";
+import { memoizeAsyncByKey } from "@/lib/memo";
 
 const userAgent =
 	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/112.0.0.0 Safari/537.36";
@@ -61,4 +62,27 @@ export async function ogImageFor(link: string | undefined): Promise<string> {
 		console.error(`Failed to fetch the OG image for ${link}:`, error);
 		return PLACEHOLDER_IMAGE;
 	}
+}
+
+/** How {@link cachedOgImageFor} caches images in this function instance. */
+export const OG_IMAGE_CACHE = Object.freeze({
+	/** GitHub's og:image for a repo changes rarely, so an hour is plenty. */
+	freshMs: 60 * 60 * 1000,
+	/** While a page keeps failing, show its last image for up to a day instead of the placeholder. */
+	staleMs: 24 * 60 * 60 * 1000,
+	/** After a failure, fetch that page again at most once a minute. */
+	retryMs: 60 * 1000,
+	isGood: (image: string) => image !== PLACEHOLDER_IMAGE,
+	/** The grid shows at most 100 repos (one page of GitHub's API). */
+	maxKeys: 200,
+});
+
+const cachedImage = memoizeAsyncByKey(ogImageFor, OG_IMAGE_CACHE);
+
+/**
+ * {@link ogImageFor}, cached per page in this function instance (see {@link OG_IMAGE_CACHE}), so
+ * renders that miss Vercel's page cache don't scrape every repo page again. Never throws.
+ */
+export function cachedOgImageFor(link: string | undefined): Promise<string> {
+	return isHttpsUrl(link) ? cachedImage(link) : Promise.resolve(PLACEHOLDER_IMAGE);
 }
