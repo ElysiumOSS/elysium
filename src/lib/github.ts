@@ -15,6 +15,8 @@
  */
 
 import type { Project } from "@/core/types/project";
+import { memoizeAsync } from "@/lib/memo";
+import { PAGE_CACHE_SECONDS } from "@/lib/page-cache";
 
 const EXCLUDED_REPOS = new Set(["package-template", ".github"]);
 
@@ -60,11 +62,14 @@ function isRepo(value: unknown): value is GitHubRepo {
   return typeof repo.name === "string" && typeof repo.html_url === "string";
 }
 
+export type RepoProject = Omit<Project, "imageUrl">;
+
 /**
- * The ElysiumOSS public repos as projects. Never throws: on a GitHub error, rate limit, timeout or
- * unexpected response it logs and returns an empty list, so the home page still renders.
+ * The ElysiumOSS public repos as projects, fetched from GitHub on every call. Never throws: on a
+ * GitHub error, rate limit, timeout or unexpected response it logs and returns an empty list, so
+ * the home page still renders. Pages use {@link getElysiumRepos}, which caches it.
  */
-export async function getElysiumRepos(): Promise<Omit<Project, "imageUrl">[]> {
+export async function fetchElysiumRepos(): Promise<RepoProject[]> {
   try {
     // Read at request time; import.meta.env would inline the token into the server bundle at build.
     const response = await fetch(REPOS_URL, {
@@ -99,3 +104,21 @@ export async function getElysiumRepos(): Promise<Omit<Project, "imageUrl">[]> {
     return [];
   }
 }
+
+/** How {@link getElysiumRepos} caches the list in this function instance. */
+export const REPO_CACHE = Object.freeze({
+  /** As long as Vercel keeps the rendered page, so a regeneration usually fetches afresh. */
+  freshMs: PAGE_CACHE_SECONDS * 1000,
+  /** While GitHub keeps failing, show the last list for up to a day instead of the fallback. */
+  staleMs: 24 * 60 * 60 * 1000,
+  /** After a failure, ask GitHub again at most once a minute. */
+  retryMs: 60 * 1000,
+  isGood: (repos: readonly RepoProject[]) => repos.length > 0,
+});
+
+/**
+ * {@link fetchElysiumRepos}, cached in this function instance (see {@link REPO_CACHE}): renders
+ * that miss Vercel's page cache reuse one GitHub call instead of each making their own, and a
+ * failing GitHub gets the last good list instead of an empty one.
+ */
+export const getElysiumRepos: () => Promise<RepoProject[]> = memoizeAsync(fetchElysiumRepos, REPO_CACHE);

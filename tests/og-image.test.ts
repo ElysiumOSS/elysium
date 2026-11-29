@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isHttpsUrl, PLACEHOLDER_IMAGE, pickOgImage } from "../src/lib/ogs";
+import { cachedOgImageFor, isHttpsUrl, OG_IMAGE_CACHE, PLACEHOLDER_IMAGE, pickOgImage } from "../src/lib/ogs";
 
 describe("isHttpsUrl", () => {
 	test("accepts only absolute https URLs", () => {
@@ -22,5 +22,20 @@ describe("pickOgImage", () => {
 		expect(pickOgImage({ ogImage: [] })).toBe(PLACEHOLDER_IMAGE);
 		expect(pickOgImage({ ogImage: [{ url: "http://insecure.example/a.png" }] })).toBe(PLACEHOLDER_IMAGE);
 		expect(pickOgImage({ ogImage: [{ url: "javascript:alert(1)" }] })).toBe(PLACEHOLDER_IMAGE);
+	});
+});
+
+describe("cachedOgImageFor", () => {
+	test("returns the placeholder for a link that is not https, without fetching it", async () => {
+		for (const bad of [undefined, "", "http://github.com/x", "javascript:alert(1)"]) {
+			expect(await cachedOgImageFor(bad)).toBe(PLACEHOLDER_IMAGE);
+		}
+	});
+
+	test("treats the placeholder as a failure, so a page's last real image is kept and retried once a minute", () => {
+		expect(OG_IMAGE_CACHE.isGood(PLACEHOLDER_IMAGE)).toBe(false);
+		expect(OG_IMAGE_CACHE.isGood("https://opengraph.githubassets.com/1/ElysiumOSS/grepo")).toBe(true);
+		expect(OG_IMAGE_CACHE.retryMs).toBe(60 * 1000);
+		expect(OG_IMAGE_CACHE.maxKeys).toBeGreaterThanOrEqual(100);
 	});
 });

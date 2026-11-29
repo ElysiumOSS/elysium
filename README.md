@@ -32,16 +32,19 @@ TypeScript uses Astro's `strict` preset, with `@/*` mapped to `src/*`.
 
 ## How the project grid works
 
-`src/pages/index.astro` calls `getElysiumRepos()` from `src/lib/github.ts` each time it renders:
+`src/pages/index.astro` calls `getElysiumRepos()` from `src/lib/github.ts` each time it renders. That is a cached wrapper around `fetchElysiumRepos()`:
 
 - It makes one request to `https://api.github.com/orgs/ElysiumOSS/repos?per_page=100&type=public&sort=updated`, so it gets at most 100 repositories, most recently updated first. The request times out after 5 seconds.
 - `package-template` and `.github` are left out. Repository names become titles (`ui-capture` becomes `UI Capture`), and the year comes from `created_at`.
 - If GitHub returns an error, rate-limits the call, times out or sends an unexpected response, the function logs it and returns an empty list. The page still renders, and the grid shows a link to the organization on GitHub instead of cards.
 - Without `GITHUB_TOKEN` the call is unauthenticated, which GitHub limits to 60 requests an hour per IP. With it, the call sends `Authorization: Bearer <token>`, which raises the limit to 5,000 an hour. The token is read from `process.env` on each request, so it is never inlined into the build.
+- `getElysiumRepos()` keeps the list in the function instance for 10 minutes, and concurrent renders share one call (`memoizeAsync` in `src/lib/memo.ts`, settings in `REPO_CACHE`). If GitHub fails, it serves the last list it got (if it is less than a day old) instead of an empty one, and asks GitHub again at most once a minute. The cache lives only as long as the instance, so a cold start still calls GitHub.
 
-`src/components/project-grid.astro` then fetches each repository's GitHub page with `open-graph-scraper` (5 second timeout) and uses its first `og:image` if that is an https URL; otherwise, or if the page can't be fetched, it uses `https://placehold.co/1200x630`. Each card shows the image, title, year and description, and links to the repository.
+`src/components/project-grid.astro` then fetches each repository's GitHub page with `open-graph-scraper` (5 second timeout) and uses its first `og:image` if that is an https URL; otherwise, or if the page can't be fetched, it uses `https://placehold.co/1200x630`. Each card shows the image, title, year and description, and links to the repository. The images are cached the same way (`cachedOgImageFor` in `src/lib/ogs.ts`): an hour per page, with the last real image kept for up to a day while a page keeps failing.
 
-The home page sets its own cache headers:
+The pages are cached by Vercel's [ISR](https://docs.astro.build/en/guides/integrations-guide/vercel/#isr) (`isr` in `astro.config.mjs`, values in `src/lib/page-cache.ts`). Vercel keeps each rendered page for 10 minutes (`expiration: 600`), then renders it again on a later request. The cache key ignores the query string: the adapter's prerender config lists only its own routing parameters in `allowQuery`, so `/?utm_source=x` and `/?anything` are served from the same copy as `/` instead of each rendering the page and calling GitHub. The query string still reaches the browser, so analytics still sees UTM parameters. The API routes (`/api/*`) are excluded and always reach the function. Astro's middleware runs only when the page is rendered; its security headers are part of the cached response.
+
+The home page also sets its own cache headers, which Vercel respects because `expiration` is set:
 
 - `Vercel-CDN-Cache-Control: max-age=600, stale-while-revalidate=86400` when the list loaded. Vercel's CDN serves the cached page for 10 minutes, then keeps serving it while it renders a fresh copy in the background. When the list is empty the header is `max-age=60`, so the fallback is replaced within a minute.
 - `Cache-Control: public, max-age=0, must-revalidate`, so browsers always check with the CDN.
@@ -160,11 +163,11 @@ bun run build    # writes dist/ and .vercel/output/
 
 `bun run preview` (`astro preview`) does not work: the Vercel adapter does not support the preview command for server output. Check production builds on a Vercel deployment instead.
 
-The tests cover the GitHub fetch and title casing, Open Graph image selection, the rules of both proxies, the SEO helpers, the health and version routes, the service worker kill switch, the footer's License link, a rule of one `<style>` block per component, the security headers, HSTS and Content-Security-Policy (including that no `.astro` file has an inline script, that PostHog doesn't record sessions, and that the dev toolbar is turned off and Vercel Analytics is only rendered in production builds), the JSON-LD escaping (and that every JSON-LD block uses it), the fields of `security.txt` and its `Expires` date, Sentry's data collection setting, and the static-file header routes and content types. After `bun run build`, `tests/build-output.test.ts` also checks that the built HTML has no inline script, that its JSON-LD parses and has no `<`, and that `.vercel/output/config.json` gives every static file and the 404 page the headers and sets the content type of `security.txt`; it is skipped when there is no build, and it reads whatever build is there, so rebuild after changing the source. There is no lint or type-check script; `astro check` needs `@astrojs/check` and `typescript`, which are not dependencies.
+The tests cover the GitHub fetch and title casing, the in-process cache for GitHub and Open Graph results, the page cache settings, Open Graph image selection, the rules of both proxies, the SEO helpers, the health and version routes, the service worker kill switch, the footer's License link, a rule of one `<style>` block per component, the security headers, HSTS and Content-Security-Policy (including that no `.astro` file has an inline script, that PostHog doesn't record sessions, and that the dev toolbar is turned off and Vercel Analytics is only rendered in production builds), the JSON-LD escaping (and that every JSON-LD block uses it), the fields of `security.txt` and its `Expires` date, Sentry's data collection setting, and the static-file header routes and content types. After `bun run build`, `tests/build-output.test.ts` also checks that the built HTML has no inline script, that its JSON-LD parses and has no `<`, that `.vercel/output/config.json` gives every static file and the 404 page the headers and sets the content type of `security.txt`, that the pages go through the ISR function and the API routes don't, and that the ISR cache keeps pages for 10 minutes and ignores visitors' query strings; it is skipped when there is no build, and it reads whatever build is there, so rebuild after changing the source. There is no lint or type-check script; `astro check` needs `@astrojs/check` and `typescript`, which are not dependencies.
 
 ## Deployment
 
-The site runs on Vercel. `bun run build` produces `.vercel/output/` with the static files, a single function (`_render.func`) for every page and API route rendered on request, and a route config that serves `404.html` with status 404 for unmatched paths, caches `/_astro/*` files for a year, and sends the [security headers](#security-headers) with every static file and the 404 page. It also serves `/.well-known/security.txt` as `text/plain; charset=utf-8`. Set the environment variables in the Vercel project; the `PUBLIC_*` ones must be there when the build runs.
+The site runs on Vercel. `bun run build` produces `.vercel/output/` with the static files, two copies of the server function (`_isr.func` for the pages, cached as described in [How the project grid works](#how-the-project-grid-works), and `_render.func` for the API routes, which are never cached), and a route config that serves `404.html` with status 404 for unmatched paths, caches `/_astro/*` files for a year, and sends the [security headers](#security-headers) with every static file and the 404 page. It also serves `/.well-known/security.txt` as `text/plain; charset=utf-8`. Set the environment variables in the Vercel project; the `PUBLIC_*` ones must be there when the build runs.
 
 ## Service worker
 
@@ -185,8 +188,9 @@ The site runs on Vercel. `bun run build` produces `.vercel/output/` with the sta
 │   ├── layouts/Layout.astro  shared page shell
 │   ├── components/           navbar, footer, project grid, About and Support sections, PostHog, smooth scroll
 │   ├── core/types/project.ts the Project type
-│   ├── lib/                  github.ts, ogs.ts, seo.ts, posthog-proxy.ts, sentry-tunnel.ts,
-│   │                         sentry-data-collection.ts, security-headers.ts, vercel-static-headers.ts
+│   ├── lib/                  github.ts, ogs.ts, memo.ts, page-cache.ts, seo.ts, posthog-proxy.ts,
+│   │                         sentry-tunnel.ts, sentry-data-collection.ts, security-headers.ts,
+│   │                         vercel-static-headers.ts
 │   ├── scripts/              js-class.js and posthog.js, loaded by every page as files
 │   ├── pages/                index, about, support, 404 and api/
 │   └── styles/global.css     Tailwind import, colour variables, base styles

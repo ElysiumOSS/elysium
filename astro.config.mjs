@@ -9,6 +9,7 @@ import sentry from "@sentry/astro";
 import tailwindcss from "@tailwindcss/vite";
 import icon from "astro-icon";
 import { defineConfig } from "astro/config";
+import { ISR_EXCLUDE, PAGE_CACHE_SECONDS } from "./src/lib/page-cache.ts";
 import { SECURITY_HEADERS } from "./src/lib/security-headers.ts";
 import { canonicalUrl } from "./src/lib/seo.ts";
 import { STATIC_CONTENT_TYPES, withContentTypes, withStaticHeaders } from "./src/lib/vercel-static-headers.ts";
@@ -52,7 +53,16 @@ function staticSecurityHeaders() {
 export default defineConfig({
 	output: "server",
 
-	adapter: vercel(),
+	// ISR keeps each rendered page for PAGE_CACHE_SECONDS and ignores query strings, so `/?x=<random>`
+	// is served from the cache instead of rendering (and calling GitHub) again. The API routes are
+	// excluded and always reach the function. See src/lib/page-cache.ts and
+	// https://docs.astro.build/en/guides/integrations-guide/vercel/#isr
+	adapter: vercel({
+		isr: {
+			expiration: PAGE_CACHE_SECONDS,
+			exclude: [...ISR_EXCLUDE],
+		},
+	}),
 
 	site: "https://elysium.tools",
 

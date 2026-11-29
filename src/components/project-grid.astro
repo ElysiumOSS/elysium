@@ -16,7 +16,7 @@
  */
 
 import type { Project } from "@/core/types/project";
-import { ogImageFor } from "@/lib/ogs";
+import { cachedOgImageFor } from "@/lib/ogs";
 
 interface Props {
   /** The page fetches the repos so it can choose cache headers before the response starts. */
@@ -25,9 +25,10 @@ interface Props {
 
 const { repos } = Astro.props;
 
-// Each repo's GitHub page gives its OG image; ogImageFor falls back to a placeholder and never throws.
+// Each repo's GitHub page gives its OG image; cachedOgImageFor reuses recent results, falls back to
+// a placeholder and never throws.
 const projects = await Promise.all(
-  repos.map(async (project) => ({ ...project, imageUrl: await ogImageFor(project.link) }))
+  repos.map(async (project) => ({ ...project, imageUrl: await cachedOgImageFor(project.link) }))
 );
 ---
 
