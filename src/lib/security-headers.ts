@@ -44,7 +44,18 @@ const CSP_DIRECTIVES = [
 
 export const CONTENT_SECURITY_POLICY = CSP_DIRECTIVES.join("; ");
 
+/**
+ * Vercel's default for a custom domain is max-age=63072000 (two years) for that host only; this
+ * keeps the two years and covers every subdomain too. Every name under the domain must answer
+ * over HTTPS, so check that a new subdomain does before pointing it at another host.
+ *
+ * No `preload`: getting a domain into the browsers' preload lists is quick, but taking it out
+ * takes months, so add it only once every subdomain is certain to stay HTTPS.
+ */
+export const STRICT_TRANSPORT_SECURITY = "max-age=63072000; includeSubDomains";
+
 export const SECURITY_HEADERS: Readonly<Record<string, string>> = Object.freeze({
+	"Strict-Transport-Security": STRICT_TRANSPORT_SECURITY,
 	"Content-Security-Policy": CONTENT_SECURITY_POLICY,
 	"X-Frame-Options": "DENY",
 	"X-Content-Type-Options": "nosniff",

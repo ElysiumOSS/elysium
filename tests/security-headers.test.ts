@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS } from "../src/lib/security-headers";
+import { CONTENT_SECURITY_POLICY, SECURITY_HEADERS, STRICT_TRANSPORT_SECURITY } from "../src/lib/security-headers";
 
 const root = new URL("../", import.meta.url);
 
@@ -39,9 +39,26 @@ describe("Content-Security-Policy", () => {
 	});
 });
 
+describe("Strict-Transport-Security", () => {
+	const directives = STRICT_TRANSPORT_SECURITY.split(";").map((part) => part.trim().toLowerCase());
+
+	test("keeps Vercel's two-year max-age", () => {
+		expect(directives).toContain("max-age=63072000");
+	});
+
+	test("covers every subdomain", () => {
+		expect(directives).toContain("includesubdomains");
+	});
+
+	test("does not ask for the preload lists, which take months to leave", () => {
+		expect(directives).not.toContain("preload");
+	});
+});
+
 describe("SECURITY_HEADERS", () => {
-	test("carries the policy and the four other headers", () => {
+	test("carries HSTS, the policy and the four other headers", () => {
 		expect(SECURITY_HEADERS).toEqual({
+			"Strict-Transport-Security": STRICT_TRANSPORT_SECURITY,
 			"Content-Security-Policy": CONTENT_SECURITY_POLICY,
 			"X-Frame-Options": "DENY",
 			"X-Content-Type-Options": "nosniff",

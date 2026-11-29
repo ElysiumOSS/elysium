@@ -68,8 +68,9 @@ Both proxies return 502 if the upstream request fails.
 
 ## Security headers
 
-Every response carries these five headers, one copy of each. They are defined once, in `src/lib/security-headers.ts`:
+Every response carries these six headers. They are defined once, in `src/lib/security-headers.ts`:
 
+- `Strict-Transport-Security: max-age=63072000; includeSubDomains`
 - `X-Frame-Options: DENY`
 - `X-Content-Type-Options: nosniff`
 - `Referrer-Policy: strict-origin-when-cross-origin`
@@ -89,9 +90,13 @@ form-action 'self'
 frame-ancestors 'none'
 ```
 
+`Strict-Transport-Security` keeps the two-year `max-age` of Vercel's default for custom domains, which covers only the host it is sent from, and adds `includeSubDomains`, so browsers that have visited the site use HTTPS for every subdomain too. Every name under `elysium.tools` must therefore answer over HTTPS; check that a new subdomain does before pointing it at another host. The header has no `preload`: a domain gets into the browsers' preload lists quickly, but taking it out takes months, so add it (and submit the domain at hstspreload.org) only once every subdomain is certain to stay HTTPS.
+
+Vercel's documentation says its default header can be changed through custom response headers, but not whether a header the function sets replaces the default or is sent next to it. If a response carried both, with Vercel's first, browsers would use only the first one (RFC 6797, section 8.1) and ignore `includeSubDomains` on that response. After a deployment that changes these headers, run `curl -sI` on `/`, `/about`, one `/_astro/*` file, `/favicon.svg` and `/.well-known/security.txt`, and check that each shows exactly one `strict-transport-security: max-age=63072000; includeSubDomains`. If a rendered page shows two, also set the header for the function's paths with a route in `.vercel/output/config.json`.
+
 What the policy allows, and why:
 
-- `script-src 'self'`: no page has an inline script, so `'unsafe-inline'` isn't needed. Astro is told not to inline its bundled scripts (`vite.build.assetsInlineLimit` in `astro.config.mjs`), the `html.js` class is set by `src/scripts/js-class.js`, the PostHog snippet is a bundled module, and the Sentry integration no longer writes its release into each page (`release: { inject: false }`; both Sentry config files pass the release to `Sentry.init`). The Organization JSON-LD stays inline; it is a data block, which CSP does not govern. PostHog's library comes through `/api/hog` and the Vercel Analytics script from `/_vercel/insights`, both on this origin.
+- `script-src 'self'`: no page has an inline script, so `'unsafe-inline'` isn't needed. Astro is told not to inline its bundled scripts (`vite.build.assetsInlineLimit` in `astro.config.mjs`), the `html.js` class is set by `src/scripts/js-class.js`, the PostHog snippet is a bundled module, and the Sentry integration no longer writes its release into each page (`release: { inject: false }`; both Sentry config files pass the release to `Sentry.init`). The Organization JSON-LD stays inline; it is a data block, which CSP does not govern. It is written with `serializeJsonLd` (`src/lib/seo.ts`), which escapes `<`, `>`, `&`, U+2028 and U+2029 as `\u` sequences, so no value can contain `</script>` and end the element. PostHog's library comes through `/api/hog` and the Vercel Analytics script from `/_vercel/insights`, both on this origin.
 - `connect-src 'self'`: PostHog (`/api/hog`), Sentry (`/api/sentry-tunnel`) and Vercel Analytics all send to this origin.
 - `worker-src 'self' blob:`: Sentry Replay compresses recordings in a worker it starts from a `blob:` URL.
 - `img-src 'self' data: https:`: project cards show each repository's https `og:image`, whatever its host, and the background grain is a `data:` SVG.
@@ -103,11 +108,16 @@ The headers reach responses in two ways, and no response gets them both ways:
 - **Static files.** Vercel serves the files in `.vercel/output/static` (the prebuilt `404.html`, `/_astro/*` and everything from `public/`) without running the function. For these, the `staticSecurityHeaders` integration in `astro.config.mjs` edits `.vercel/output/config.json` after the Vercel adapter has written it (rules in `src/lib/vercel-static-headers.ts`):
   - it adds a header route that matches the exact URL path of each built file, split across several routes if one would pass Vercel's 4,096-character limit;
   - it puts the same headers on the route that serves `404.html` for unmatched paths;
-  - it leaves the routes the function serves alone.
+  - it leaves the routes the function serves alone;
+  - it sets the `Content-Type` of the files listed in `STATIC_CONTENT_TYPES` through the config's `overrides`, instead of leaving it to Vercel's guess from the extension. The only one is `/.well-known/security.txt`, which RFC 9116 requires to be `text/plain; charset=utf-8`.
 
-  A path that is a static file never reaches the function, and the function's paths are never static files, so each header is sent once.
+  A path that is a static file never reaches the function, and the function's paths are never static files, so the site sets each header once (Vercel's own `Strict-Transport-Security` default aside; see above).
 
 In `astro dev` the site's pages show no CSP errors in the console (checked in Chromium). Astro's dev toolbar, which sets its config with an inline script, is turned off (`devToolbar` in `astro.config.mjs`), and Vercel Analytics, which loads a debug script from `va.vercel-scripts.com` in development, is only on the page in production builds. Files from `public/` still don't get the headers in `astro dev`.
+
+## Reporting a vulnerability
+
+`public/.well-known/security.txt`, served at `/.well-known/security.txt` ([RFC 9116](https://www.rfc-editor.org/rfc/rfc9116)), points security researchers to this repository's private vulnerability reporting form, `https://github.com/ElysiumOSS/elysium/security/advisories/new`. Its `Expires` field is one year after it was last updated; change it at least once a year, because a test fails once the date has passed or is more than a year away. Nothing runs the tests on its own (the repository has no CI workflow, and the Vercel build does not run them), so that test only fails when someone runs `bun test`; keep a reminder of the date somewhere else as well.
 
 ## Observability
 
@@ -150,11 +160,11 @@ bun run build    # writes dist/ and .vercel/output/
 
 `bun run preview` (`astro preview`) does not work: the Vercel adapter does not support the preview command for server output. Check production builds on a Vercel deployment instead.
 
-The tests cover the GitHub fetch and title casing, Open Graph image selection, the rules of both proxies, the SEO helpers, the health and version routes, the service worker kill switch, the footer's License link, a rule of one `<style>` block per component, the security headers and Content-Security-Policy (including that no `.astro` file has an inline script, that PostHog doesn't record sessions, and that the dev toolbar is turned off and Vercel Analytics is only rendered in production builds), Sentry's data collection setting, and the static-file header routes. After `bun run build`, `tests/build-output.test.ts` also checks that the built HTML has no inline script and that `.vercel/output/config.json` gives every static file and the 404 page the headers; it is skipped when there is no build, and it reads whatever build is there, so rebuild after changing the source. There is no lint or type-check script; `astro check` needs `@astrojs/check` and `typescript`, which are not dependencies.
+The tests cover the GitHub fetch and title casing, Open Graph image selection, the rules of both proxies, the SEO helpers, the health and version routes, the service worker kill switch, the footer's License link, a rule of one `<style>` block per component, the security headers, HSTS and Content-Security-Policy (including that no `.astro` file has an inline script, that PostHog doesn't record sessions, and that the dev toolbar is turned off and Vercel Analytics is only rendered in production builds), the JSON-LD escaping (and that every JSON-LD block uses it), the fields of `security.txt` and its `Expires` date, Sentry's data collection setting, and the static-file header routes and content types. After `bun run build`, `tests/build-output.test.ts` also checks that the built HTML has no inline script, that its JSON-LD parses and has no `<`, and that `.vercel/output/config.json` gives every static file and the 404 page the headers and sets the content type of `security.txt`; it is skipped when there is no build, and it reads whatever build is there, so rebuild after changing the source. There is no lint or type-check script; `astro check` needs `@astrojs/check` and `typescript`, which are not dependencies.
 
 ## Deployment
 
-The site runs on Vercel. `bun run build` produces `.vercel/output/` with the static files, a single function (`_render.func`) for every page and API route rendered on request, and a route config that serves `404.html` with status 404 for unmatched paths, caches `/_astro/*` files for a year, and sends the [security headers](#security-headers) with every static file and the 404 page. Set the environment variables in the Vercel project; the `PUBLIC_*` ones must be there when the build runs.
+The site runs on Vercel. `bun run build` produces `.vercel/output/` with the static files, a single function (`_render.func`) for every page and API route rendered on request, and a route config that serves `404.html` with status 404 for unmatched paths, caches `/_astro/*` files for a year, and sends the [security headers](#security-headers) with every static file and the 404 page. It also serves `/.well-known/security.txt` as `text/plain; charset=utf-8`. Set the environment variables in the Vercel project; the `PUBLIC_*` ones must be there when the build runs.
 
 ## Service worker
 
@@ -168,7 +178,8 @@ The site runs on Vercel. `bun run build` produces `.vercel/output/` with the sta
 ├── astro.config.mjs          server output, Vercel adapter, sitemap, icons, Sentry, static-file headers
 ├── sentry.client.config.js   Sentry in the browser
 ├── sentry.server.config.js   Sentry on the server
-├── public/                   images, favicons, manifest.json, robots.txt, browserconfig.xml, service-worker.js
+├── public/                   images, favicons, manifest.json, robots.txt, browserconfig.xml, service-worker.js,
+│                             .well-known/security.txt
 ├── src/
 │   ├── middleware.ts         security headers on rendered responses
 │   ├── layouts/Layout.astro  shared page shell

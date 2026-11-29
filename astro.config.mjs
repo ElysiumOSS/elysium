@@ -11,13 +11,14 @@ import icon from "astro-icon";
 import { defineConfig } from "astro/config";
 import { SECURITY_HEADERS } from "./src/lib/security-headers.ts";
 import { canonicalUrl } from "./src/lib/seo.ts";
-import { withStaticHeaders } from "./src/lib/vercel-static-headers.ts";
+import { STATIC_CONTENT_TYPES, withContentTypes, withStaticHeaders } from "./src/lib/vercel-static-headers.ts";
 
 /**
  * Gives the files Vercel serves without the function (everything in .vercel/output/static, and the
- * 404.html sent for unmatched URLs) the headers the middleware sets on rendered responses. Astro runs
- * the adapter's hooks first, so .vercel/output/config.json exists by now; the adapter copies the
- * client directory into .vercel/output/static after every listed integration has run.
+ * 404.html sent for unmatched URLs) the headers the middleware sets on rendered responses, and sets
+ * the Content-Type of the files in STATIC_CONTENT_TYPES. Astro runs the adapter's hooks first, so
+ * .vercel/output/config.json exists by now; the adapter copies the client directory into
+ * .vercel/output/static after every listed integration has run.
  * @returns {import("astro").AstroIntegration}
  */
 function staticSecurityHeaders() {
@@ -38,8 +39,10 @@ function staticSecurityHeaders() {
 				const configFile = new URL("./.vercel/output/config.json", root);
 				const vercelConfig = JSON.parse(await readFile(configFile, "utf8"));
 				const routes = withStaticHeaders(vercelConfig.routes, files, SECURITY_HEADERS);
-				await writeFile(configFile, `${JSON.stringify({ ...vercelConfig, routes }, null, "\t")}\n`);
+				const overrides = withContentTypes(vercelConfig.overrides, files, STATIC_CONTENT_TYPES);
+				await writeFile(configFile, `${JSON.stringify({ ...vercelConfig, routes, overrides }, null, "\t")}\n`);
 				logger.info(`Added security headers for ${files.length} static files and the 404 fallback`);
+				logger.info(`Set the Content-Type of ${Object.keys(STATIC_CONTENT_TYPES).join(", ")}`);
 			},
 		},
 	};
