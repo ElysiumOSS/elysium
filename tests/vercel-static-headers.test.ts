@@ -1,6 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { SECURITY_HEADERS } from "../src/lib/security-headers";
-import { MAX_ROUTE_SRC_LENGTH, staticFilesPatterns, type VercelRoute, withStaticHeaders } from "../src/lib/vercel-static-headers";
+import {
+	MAX_ROUTE_SRC_LENGTH,
+	STATIC_CONTENT_TYPES,
+	staticFilesPatterns,
+	type VercelOverride,
+	type VercelRoute,
+	withContentTypes,
+	withStaticHeaders,
+} from "../src/lib/vercel-static-headers";
 
 // The shape @astrojs/vercel writes to .vercel/output/config.json.
 const ADAPTER_ROUTES: VercelRoute[] = [
@@ -88,5 +96,45 @@ describe("staticFilesPatterns", () => {
 
 	test("refuses a file whose own pattern is longer than the limit", () => {
 		expect(() => staticFilesPatterns(["a-very-long-file-name.js"], 16)).toThrow(/a-very-long-file-name\.js/);
+	});
+});
+
+describe("withContentTypes", () => {
+	const files = [...FILES, ".well-known/security.txt"];
+
+	test("sets the Content-Type of each listed file", () => {
+		expect(withContentTypes(undefined, files, { "favicon.svg": "image/svg+xml" })).toEqual({
+			"favicon.svg": { contentType: "image/svg+xml" },
+		});
+	});
+
+	test("keeps the overrides already there and the other fields of the same file", () => {
+		const existing: Record<string, VercelOverride> = { "blog/index.html": { path: "blog" }, "favicon.svg": { path: "icon" } };
+		expect(withContentTypes(existing, files, { "favicon.svg": "image/svg+xml" })).toEqual({
+			"blog/index.html": { path: "blog" },
+			"favicon.svg": { path: "icon", contentType: "image/svg+xml" },
+		});
+		expect(existing).toEqual({ "blog/index.html": { path: "blog" }, "favicon.svg": { path: "icon" } });
+	});
+
+	test("refuses a file that is not among the static files", () => {
+		expect(() => withContentTypes(undefined, FILES, STATIC_CONTENT_TYPES)).toThrow(/\.well-known\/security\.txt/);
+	});
+});
+
+describe("STATIC_CONTENT_TYPES", () => {
+	test("serves security.txt as UTF-8 text/plain, as RFC 9116 requires", () => {
+		expect(STATIC_CONTENT_TYPES[".well-known/security.txt"]).toBe("text/plain; charset=utf-8");
+	});
+
+	test("names only files in public/", async () => {
+		const root = new URL("../", import.meta.url);
+		for (const file of Object.keys(STATIC_CONTENT_TYPES)) {
+			expect({ file, exists: await Bun.file(new URL(`public/${file}`, root)).exists() }).toEqual({ file, exists: true });
+		}
+	});
+
+	test("cannot be changed at runtime", () => {
+		expect(Object.isFrozen(STATIC_CONTENT_TYPES)).toBe(true);
 	});
 });

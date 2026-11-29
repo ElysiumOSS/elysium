@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { canonicalUrl, ORGANIZATION_LOGO_PATH, seoProps } from "../src/lib/seo";
+import { canonicalUrl, ORGANIZATION_LOGO_PATH, seoProps, serializeJsonLd } from "../src/lib/seo";
 
 const SITE = "https://elysium.tools";
 const root = new URL("../", import.meta.url);
@@ -81,5 +81,53 @@ describe("ORGANIZATION_LOGO_PATH", () => {
 		expect(header.getUint32(0)).toBe(0x89504e47); // "\x89PNG"
 		expect(header.getUint32(16)).toBeGreaterThanOrEqual(112); // IHDR width
 		expect(header.getUint32(20)).toBeGreaterThanOrEqual(112); // IHDR height
+	});
+});
+
+describe("serializeJsonLd", () => {
+	const hostile = {
+		"@type": "Organization",
+		description: "</script><script>alert(1)</script> <!-- <SCRIPT> a > b && c \u2028 \u2029",
+	};
+
+	test("writes no character that could end the <script> element or start a comment in it", () => {
+		const json = serializeJsonLd(hostile);
+		expect(json).not.toContain("<");
+		expect(json).not.toContain(">");
+		expect(json).not.toContain("&");
+		expect(json).not.toMatch(/[\u2028\u2029]/);
+		expect(json).toContain("\\u003c/script\\u003e\\u003cscript\\u003ealert(1)\\u003c/script\\u003e");
+		expect(json).toContain("\\u003c!--");
+		expect(json).toContain("\\u0026\\u0026");
+		expect(json).toContain("\\u2028 \\u2029");
+	});
+
+	test("parses back to the same data", () => {
+		expect(JSON.parse(serializeJsonLd(hostile))).toEqual(hostile);
+	});
+
+	test("is JSON.stringify's output when there is nothing to escape", () => {
+		const plain = { "@context": "https://schema.org", name: "Elysium", sameAs: ["https://github.com/ElysiumOSS"] };
+		expect(serializeJsonLd(plain)).toBe(JSON.stringify(plain));
+	});
+
+	test("refuses a value JSON.stringify cannot write", () => {
+		expect(() => serializeJsonLd(undefined)).toThrow(TypeError);
+		expect(() => serializeJsonLd(() => 1)).toThrow(TypeError);
+	});
+
+	test("is what every set:html JSON-LD block in the source uses", async () => {
+		const offenders: string[] = [];
+		let blocks = 0;
+		for await (const file of new Bun.Glob("src/**/*.astro").scan({ cwd: root.pathname })) {
+			const source = await Bun.file(new URL(file, root)).text();
+			for (const [tag = ""] of source.matchAll(/<script\b[^>]*>/gi)) {
+				if (!/application\/ld\+json/i.test(tag)) continue;
+				blocks += 1;
+				if (!/\sset:html=\{\s*serializeJsonLd\(/.test(tag)) offenders.push(`${file}: ${tag.replace(/\s+/g, " ").slice(0, 120)}`);
+			}
+		}
+		expect(blocks).toBeGreaterThan(0);
+		expect(offenders).toEqual([]);
 	});
 });

@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { SECURITY_HEADERS } from "../src/lib/security-headers";
-import { MAX_ROUTE_SRC_LENGTH, type VercelRoute } from "../src/lib/vercel-static-headers";
+import {
+	MAX_ROUTE_SRC_LENGTH,
+	STATIC_CONTENT_TYPES,
+	type VercelOverride,
+	type VercelRoute,
+} from "../src/lib/vercel-static-headers";
 
 // Checks what `bun run build` wrote. Skipped until a build exists; rebuild after changing the
 // source, or these read the previous build.
@@ -70,9 +75,29 @@ describe.skipIf(STATIC_DIRS.length === 0)("built pages", () => {
 		}
 		expect(offenders).toEqual([]);
 	});
+
+	test("have JSON-LD that parses as JSON and has no '<' that could end its <script> element", async () => {
+		const blocks: string[] = [];
+		for (const dir of STATIC_DIRS) {
+			for await (const file of new Bun.Glob("**/*.html").scan({ cwd: new URL(dir, root).pathname })) {
+				const html = await Bun.file(new URL(`${dir}/${file}`, root)).text();
+				for (const [, body = ""] of html.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script/gi)) {
+					blocks.push(body);
+				}
+			}
+		}
+		expect(blocks.length).toBeGreaterThan(0);
+		for (const body of blocks) {
+			expect(body).not.toContain("<");
+			expect(() => JSON.parse(body)).not.toThrow();
+		}
+	});
 });
 
-const routes: VercelRoute[] = existsSync(VERCEL_CONFIG) ? (await Bun.file(VERCEL_CONFIG).json()).routes : [];
+const vercelConfig: { routes?: VercelRoute[]; overrides?: Record<string, VercelOverride> } = existsSync(VERCEL_CONFIG)
+	? await Bun.file(VERCEL_CONFIG).json()
+	: {};
+const routes: VercelRoute[] = vercelConfig.routes ?? [];
 
 describe.skipIf(routes.length === 0 || !existsSync(VERCEL_STATIC))("built Vercel routes", () => {
 	const filesystem = routes.findIndex((route) => route.handle === "filesystem");
@@ -103,6 +128,13 @@ describe.skipIf(routes.length === 0 || !existsSync(VERCEL_STATIC))("built Vercel
 	test("the 404.html fallback carries the security headers", () => {
 		const fallback = routes.find((route) => route.dest === "/404.html" && route.status === 404);
 		expect(fallback?.headers).toEqual({ ...SECURITY_HEADERS });
+	});
+
+	test("the files in STATIC_CONTENT_TYPES are built and have their Content-Type set", async () => {
+		for (const [file, contentType] of Object.entries(STATIC_CONTENT_TYPES)) {
+			expect({ file, exists: await Bun.file(new URL(file, VERCEL_STATIC)).exists() }).toEqual({ file, exists: true });
+			expect({ file, contentType: vercelConfig.overrides?.[file]?.contentType }).toEqual({ file, contentType });
+		}
 	});
 
 	test("no route the function serves sets a header, so the middleware's are the only copy", () => {

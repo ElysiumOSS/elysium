@@ -20,6 +20,22 @@ import type { SEOProps } from "astro-seo";
 export const ORGANIZATION_LOGO_PATH = "/assets/images/logo-512.png";
 
 /**
+ * JSON for the body of a <script type="application/ld+json">, which set:html writes unescaped.
+ *
+ * JSON.stringify leaves "<" as it is, so a value containing "</script>" would end the element and
+ * the rest would be parsed as HTML, and "<!--" changes how the HTML parser finds the end tag. Every
+ * "<", ">" and "&" is written as a \u escape, and so are U+2028 and U+2029, which older JavaScript
+ * parsers treat as line breaks. These characters only occur inside JSON strings, where the escapes
+ * decode back to the same text, so the data is unchanged.
+ */
+export function serializeJsonLd(data: unknown): string {
+	// JSON.stringify returns undefined for undefined, a function or a symbol, though its type says string.
+	const json: string | undefined = JSON.stringify(data);
+	if (json === undefined) throw new TypeError("JSON-LD data must be serializable as JSON.");
+	return json.replace(/[<>&\u2028\u2029]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
+/**
  * The canonical URL for a page path: on the site's origin, with no trailing slash except for "/".
  *
  * Every page answers at both /about and /about/, so both must name the same canonical, and the

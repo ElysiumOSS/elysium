@@ -21,7 +21,7 @@ import Footer from "../components/footer.astro";
 import Navbar from "../components/navbar.astro";
 import PostHog from "../components/posthog-analytics.astro";
 import SmoothScroll from "../components/smooth-scroll.astro";
-import { ORGANIZATION_LOGO_PATH, seoProps } from "../lib/seo";
+import { ORGANIZATION_LOGO_PATH, seoProps, serializeJsonLd } from "../lib/seo";
 import jsClassScript from "../scripts/js-class.js?url";
 import "../styles/global.css";
 
@@ -61,9 +61,10 @@ const logoURL = new URL(ORGANIZATION_LOGO_PATH, site).toString();
     />
 
     <!-- Structured Data (JSON-LD) -->
+    {/* serializeJsonLd escapes "<", so no value can close the element. */}
     <script
       type="application/ld+json"
-      set:html={JSON.stringify({
+      set:html={serializeJsonLd({
         "@context": "https://schema.org",
         "@type": "Organization",
         name: "Elysium",
