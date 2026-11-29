@@ -19,9 +19,10 @@
  *
  * The proxy exists so ad blockers don't drop analytics. It must only ever talk to PostHog: the
  * request path is set as a pathname on a fixed PostHog origin, never resolved as a URL, so a path
- * like `http:evil.example/x` or `data:text/html,...` stays on PostHog. Only the headers PostHog
- * needs go up (never cookies or platform tokens), and only content and caching headers come back
- * (never Set-Cookie, Service-Worker-Allowed, CORS or redirects).
+ * like `http:evil.example/x` or `data:text/html,...` stays on PostHog. Only the paths in
+ * {@link PROXY_ROUTES} are forwarded, and any path or query that names a project must name this
+ * site's. Only the headers PostHog needs go up (never cookies or platform tokens), and only content
+ * and caching headers come back (never Set-Cookie, Service-Worker-Allowed, CORS or redirects).
  */
 
 const DEFAULT_API_ORIGIN = "https://us.i.posthog.com";
@@ -82,5 +83,79 @@ export const forwardedRequestHeaders = (incoming: Headers): Headers => pick(inco
 
 export const passedResponseHeaders = (upstream: Headers): Headers => pick(upstream, PASSED_RESPONSE_HEADERS);
 
-/** Methods the PostHog JS SDK uses. */
-export const PROXIED_METHODS = new Set(["GET", "HEAD", "POST"]);
+const READ = Object.freeze(["GET", "HEAD"]);
+const WRITE = Object.freeze(["POST"]);
+
+export interface ProxyRoute {
+	/** Matches the proxied path: no leading slash, and Astro drops a trailing one. */
+	readonly path: RegExp;
+	readonly methods: readonly string[];
+	/**
+	 * Where a project token appears, if it does: `path` is the first capture group of `path`,
+	 * `query` is the `token` query parameter. Either must equal this site's PUBLIC_POSTHOG_KEY.
+	 */
+	readonly token?: "path" | "query";
+}
+
+/**
+ * The requests the proxy forwards. These are the ones posthog-js (checked against 1.455.4, the
+ * version PostHog serves as /static/array.js) makes with this site's init options in
+ * src/scripts/posthog.js, plus those it starts making when a feature is switched on in the
+ * PostHog project (surveys, product tours, console log capture). Everything else gets 404.
+ *
+ * Left out on purpose, because posthog-js only asks for them after a code change here: site apps
+ * (`site_app/...`, loaded only with `opt_in_site_apps`), web experiments (`disable_web_experiments`
+ * defaults to true), early access features (fetched only when code asks for them), metrics
+ * (`i/v1/metrics`) and the legacy `decide/` endpoint, which `flags/` replaced. Session recording is
+ * off in posthog.js, but `s/` stays so that turning it back on needs no change here.
+ *
+ * Token-bearing paths are pinned to this site's key, so the proxy never serves another project's
+ * configuration, which for `config.js` is JavaScript that would run under this site's
+ * `script-src 'self'`. The ingestion endpoints carry the token in the (compressed) body, which is
+ * not inspected; they answer with JSON.
+ */
+export const PROXY_ROUTES: readonly ProxyRoute[] = Object.freeze([
+	// PostHog's own bundles from the asset host: array.js, which the snippet loads, and the
+	// extensions it loads on demand (static/web-vitals.js?v=..., or static/<version>/<name>.js).
+	{ path: /^static\/(?:\d+\.\d+\.\d+(?:-[\w.]+)?\/)?\w[\w.-]*\.js$/, methods: READ },
+	// Remote config: JSON (config) normally, JavaScript (config.js) only with opt_in_site_apps.
+	{ path: /^array\/([^/]+)\/config(?:\.js)?$/, methods: READ, token: "path" },
+	// Event ingestion (e/ until remote config names i/v0/e/), feature flags, session recordings.
+	{ path: /^(?:e|i\/v0\/e|flags|s)\/?$/, methods: WRITE },
+	// Surveys and product tours, fetched only when switched on in the project.
+	{ path: /^api\/(?:surveys|product_tours)\/?$/, methods: READ, token: "query" },
+	// Console log capture, only when switched on in the project.
+	{ path: /^i\/v1\/logs\/?$/, methods: WRITE, token: "query" },
+]);
+
+export type ProxyAccess =
+	| { readonly status: 200 }
+	| { readonly status: 404 }
+	| { readonly status: 405; readonly allow: string };
+
+function tokenMatches(route: ProxyRoute, match: RegExpMatchArray, search: string, projectKey: string): boolean {
+	if (route.token === "path") return match[1] === projectKey;
+	if (route.token === "query") {
+		const tokens = new URLSearchParams(search).getAll("token");
+		return tokens.length > 0 && tokens.every((token) => token === projectKey);
+	}
+	return true;
+}
+
+/**
+ * Whether the proxy forwards a request: 200 if a route in {@link PROXY_ROUTES} matches its path
+ * (with this site's project token where the path or query names one) and method, 405 if a route
+ * matches but not the method, else 404. Without a project key, no token-bearing path matches.
+ */
+export function proxyAccess(path: string, method: string, search: string, projectKey: string | undefined): ProxyAccess {
+	const relative = path.replace(/^[/\\]+/, "");
+	const key = projectKey ?? "";
+	const route = PROXY_ROUTES.find((candidate) => {
+		const match = relative.match(candidate.path);
+		if (!match) return false;
+		return candidate.token === undefined || (key !== "" && tokenMatches(candidate, match, search, key));
+	});
+	if (!route) return { status: 404 };
+	if (!route.methods.includes(method)) return { status: 405, allow: route.methods.join(", ") };
+	return { status: 200 };
+}
